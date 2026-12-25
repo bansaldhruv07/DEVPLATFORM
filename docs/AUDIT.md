@@ -18,8 +18,8 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | B4 | One legacy task uses string ids and is invisible | database | 2 | migration written and dry-run; not applied, needs approval |
 | C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | settings done; repository browser (phase 4) and activity feed (phase 7) open |
 | C2 | No browser tests in the repository | — | 3 | fixed: `npm run e2e` |
-| D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | open |
-| D2 | No file, branch or commit browsing | — | 4 | open |
+| D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | implemented and tested with a fake GitHub; live use needs OAuth credentials |
+| D2 | No file, branch or commit browsing | — | 4 | fixed |
 | E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | open |
 | E2 | No documentation generation or issue analysis | — | 5 | open |
 | F1 | Worker runs inside the API process | `index.ts` | 6 | open |

@@ -1,14 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
-import { api, errorMessage } from '@/lib/api';
+import { api, auth, errorMessage } from '@/lib/api';
 import { shortDate, timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
 import { setTheme, storedTheme, ThemeChoice } from '@/lib/theme';
 import { device } from '@/lib/device';
 import { useAuth } from '@/store/auth';
-import { Badge, Button, Dialog, ErrorNote, Field, PageHeader, Segmented, Skeleton, inputClass } from '@/components/ui';
+import { Badge, Button, buttonClass, Dialog, ErrorNote, Field, PageHeader, Segmented, Skeleton, inputClass } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 
 interface Profile {
@@ -16,6 +16,8 @@ interface Profile {
   name: string;
   email: string;
   isDemo: boolean;
+  hasPassword: boolean;
+  githubLogin: string | null;
   createdAt: string;
 }
 
@@ -95,7 +97,7 @@ function Appearance() {
   );
 }
 
-function PasswordForm() {
+function PasswordForm({ hasPassword, onSaved }: { hasPassword: boolean; onSaved: () => void }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [problem, setProblem] = useState('');
@@ -111,6 +113,7 @@ function PasswordForm() {
       setCurrent('');
       setNext('');
       toast.success('Password changed. Other devices have been signed out.');
+      onSaved();
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -121,13 +124,15 @@ function PasswordForm() {
   return (
     <form onSubmit={save} className="space-y-4">
       {problem && <ErrorNote>{problem}</ErrorNote>}
-      <Field label="Current password">
-        {(p) => <input {...p} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={`${inputClass} h-10`} />}
-      </Field>
+      {hasPassword && (
+        <Field label="Current password">
+          {(p) => <input {...p} type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} className={`${inputClass} h-10`} />}
+        </Field>
+      )}
       <Field label="New password" hint="At least 8 characters">
         {(p) => <input {...p} type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} maxLength={72} className={`${inputClass} h-10`} />}
       </Field>
-      <Button type="submit" busy={busy} disabled={!current || !next}>Change password</Button>
+      <Button type="submit" busy={busy} disabled={(hasPassword && !current) || !next}>{hasPassword ? 'Change password' : 'Set password'}</Button>
     </form>
   );
 }
@@ -183,7 +188,7 @@ function Sessions() {
   );
 }
 
-function DeleteAccount({ isDemo }: { isDemo: boolean }) {
+function DeleteAccount({ needsPassword }: { needsPassword: boolean }) {
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [problem, setProblem] = useState('');
@@ -194,7 +199,7 @@ function DeleteAccount({ isDemo }: { isDemo: boolean }) {
     setBusy(true);
     setProblem('');
     try {
-      await api.delete('/account', { data: isDemo ? {} : { password } });
+      await api.delete('/account', { data: needsPassword ? { password } : {} });
       // A full load on purpose: nothing from the old session should stay in memory.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
       window.location.assign('/');
@@ -214,14 +219,14 @@ function DeleteAccount({ isDemo }: { isDemo: boolean }) {
             them. It cannot be undone.
           </p>
           {problem && <ErrorNote>{problem}</ErrorNote>}
-          {!isDemo && (
+          {needsPassword && (
             <Field label="Your password">
               {(p) => <input {...p} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className={`${inputClass} h-10`} />}
             </Field>
           )}
           <div className="flex justify-end gap-2">
             <Button onClick={() => setOpen(false)}>Cancel</Button>
-            <Button type="submit" variant="danger" busy={busy} disabled={!isDemo && !password}>Delete account</Button>
+            <Button type="submit" variant="danger" busy={busy} disabled={needsPassword && !password}>Delete account</Button>
           </div>
         </form>
       </Dialog>
@@ -229,9 +234,35 @@ function DeleteAccount({ isDemo }: { isDemo: boolean }) {
   );
 }
 
+function GitHubConnection({ login, onChanged }: { login: string | null; onChanged: () => void }) {
+  const disconnect = async () => {
+    try {
+      await api.delete('/account/github');
+      toast.success('GitHub disconnected.');
+      onChanged();
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
+
+  return login ? (
+    <div className="flex items-center justify-between gap-3 rounded-md border border-rule bg-surface px-3.5 py-3">
+      <p className="text-sm">Connected as <strong>{login}</strong></p>
+      <Button size="sm" variant="danger" onClick={disconnect}>Disconnect</Button>
+    </div>
+  ) : (
+    <a href="/api/v1/auth/github/start?link=1" className={buttonClass('secondary')}>Connect GitHub</a>
+  );
+}
+
 export default function SettingsPage() {
   const user = useAuth((s) => s.user)!;
   const profile = useResource<Profile>('/account');
+  const [githubEnabled, setGithubEnabled] = useState(false);
+
+  useEffect(() => {
+    auth.providers().then((p) => setGithubEnabled(p.github)).catch(() => {});
+  }, []);
 
   return (
     <>
@@ -247,16 +278,21 @@ export default function SettingsPage() {
       <Section title="Appearance" description="Saved in this browser.">
         <Appearance />
       </Section>
-      {!user.isDemo && (
+      {!user.isDemo && profile.data && (
         <Section title="Password" description="Changing it signs out your other devices.">
-          <PasswordForm />
+          <PasswordForm hasPassword={profile.data.hasPassword} onSaved={profile.reload} />
+        </Section>
+      )}
+      {githubEnabled && !user.isDemo && profile.data && (
+        <Section title="GitHub" description="Reach your private repositories with your own permissions.">
+          <GitHubConnection login={profile.data.githubLogin} onChanged={profile.reload} />
         </Section>
       )}
       <Section title="Signed-in devices" description="Sessions end by themselves after 30 days.">
         <Sessions />
       </Section>
       <Section title="Delete account" description="Permanent.">
-        <DeleteAccount isDemo={user.isDemo} />
+        <DeleteAccount needsPassword={!user.isDemo && (profile.data?.hasPassword ?? true)} />
       </Section>
     </>
   );

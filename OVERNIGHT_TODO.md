@@ -32,9 +32,9 @@ Check: browser tests in the repository pass; keyboard walkthrough works; no phon
 
 ## Phase 4: GitHub and repository management
 Check: browse a public repository's files, README, branches and commits from the interface.
-- [ ] Connect repositories and list them (D2)
-- [ ] File tree, file viewer, README, branches, commits
-- [ ] GitHub sign-in: code and tests; live use needs OAuth credentials from the owner (D1)
+- [x] Connect repositories and list them (D2)
+- [x] File tree, file viewer, README, branches, commits
+- [x] GitHub sign-in: code and tests; live use needs OAuth credentials from the owner (D1)
 
 ## Phase 5: AI code intelligence and RAG
 Check: re-indexing an unchanged repository downloads and embeds nothing new.
@@ -63,3 +63,4 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)
 - [ ] Apply the data migration to the real database: `npm run migrate -w apps/backend -- --apply` (1 task)
+- [ ] Register a GitHub App (read-only Contents) with callback `<CLIENT_URL>/api/v1/auth/github/callback`, set the three variables, then test a real sign-in and a private repository

@@ -9,6 +9,16 @@ const userSchema = new Schema(
     /** Incremented on logout, which invalidates every refresh token issued before it. */
     tokenVersion: { type: Number, default: 0 },
     isDemo: { type: Boolean, default: false },
+    /** False for accounts created through GitHub, which have no password of their own. */
+    hasPassword: { type: Boolean, default: true },
+    github: {
+      id: { type: Number },
+      login: { type: String },
+      // Encrypted, and never loaded unless asked for.
+      accessToken: { type: String, select: false },
+      refreshToken: { type: String, select: false },
+      expiresAt: { type: Date },
+    },
     /** Only set on demo accounts. MongoDB's TTL monitor deletes them after this time. */
     expiresAt: { type: Date },
   },
@@ -16,6 +26,7 @@ const userSchema = new Schema(
 );
 
 userSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+userSchema.index({ 'github.id': 1 }, { unique: true, sparse: true });
 
 userSchema.pre('save', async function () {
   if (this.isModified('password')) {

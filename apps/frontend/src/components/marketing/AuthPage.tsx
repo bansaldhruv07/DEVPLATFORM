@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { auth, errorMessage } from '@/lib/api';
 import { useAuth } from '@/store/auth';
+import { GitHubButton } from './GitHubButton';
 import { Logo } from '@/components/shell/Logo';
 import { ThemeToggle } from '@/components/shell/ThemeToggle';
 import { Button, ErrorNote, Field, inputClass } from '@/components/ui';
@@ -103,6 +104,7 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
             <span className="label">or</span>
             <span className="h-px flex-1 bg-rule" />
           </div>
+          <GitHubButton />
           <DemoButton variant="secondary" className="w-full" />
 
           <p className="mt-6 text-center text-sm text-ink-2">

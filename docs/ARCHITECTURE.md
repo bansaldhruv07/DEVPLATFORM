@@ -59,7 +59,8 @@ Socket events: the client sends `board:join`, `board:leave` and `task:dragging`.
 | --- | --- | --- |
 | `users` | Account and password hash | `tokenVersion` revokes all sessions; demo accounts expire by TTL |
 | `sessions` | One per signed-in device | Stores token hashes; rotates on each refresh; absolute expiry |
-| `boards` | Name, owner, members, invite code | Membership is part of every query |
+| `boards` | Name, owner, members, roles, invite | Membership is part of every query |
+| `repositories` | Connected repositories and last synced commit | Unique per user |
 | `tasks` | Title, status, priority, order | Fractional `order`, so a move writes one document |
 | `repoindexes` | Repository, commit, status, progress | Unique per user and repository |
 | `chunks` | Code, line range, embedding, hash | Vectors reused by content hash |
@@ -74,6 +75,13 @@ prioritise files → split at code boundaries → embed within the rate limit �
 **Asking:** check ownership and quota → embed the question → rank chunks → send the top eight as numbered
 sources → stream sources, then the answer → the interface turns `[n]` into links to those lines.
 
+## GitHub access
+
+Public repositories are read with the server's token. A person who connects GitHub is served with their own
+token, stored encrypted (AES-256-GCM), which also reaches their private repositories. The server's token never
+serves a private repository: visibility is rechecked (at most a minute old) before any file is returned, and
+cached responses are kept separate per token.
+
 ## Configuration
 
 Variables are validated in `config/env.ts`; see `apps/backend/.env.example` and
@@ -81,5 +89,5 @@ Variables are validated in `config/env.ts`; see `apps/backend/.env.example` and
 
 ## Known limits
 
-Public repositories only, default branch only, 150 files and 400 chunks per index. Vectors are ranked in
+Search indexes cover the default branch, up to 150 files and 400 chunks. Vectors are ranked in
 the API process. Presence assumes one API instance. Open issues are tracked in [AUDIT.md](AUDIT.md).

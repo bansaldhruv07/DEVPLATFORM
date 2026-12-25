@@ -42,4 +42,12 @@
 - Accessibility: fixed text colours below 4.5:1 contrast; read-only cards are no longer announced as disabled
 - Verified: lint clean, both builds, 15/15 browser checks with no console errors, no sideways scroll on a phone
 
-## Phase 4: GitHub and repository management — in progress
+## Phase 4: GitHub and repository management — complete except live OAuth (verified 26 Dec 2026)
+
+- Connect repositories; browse the file tree, files, commits, branches and README; sync; index and ask
+- GitHub sign-in and account connection, tokens encrypted, private repositories through the user's own token
+- Security: path and branch validation; server token never serves private code; no account joining by email
+- Verified: 101/101 backend tests, lint clean, both builds, 20/20 browser checks (repository checks use real GitHub)
+- **Not verified:** a real GitHub sign-in or private repository (no OAuth credentials)
+
+## Phase 5: AI code intelligence and RAG — in progress

@@ -14,7 +14,8 @@ const nameSchema = z.strictObject({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50),
 });
 const passwordSchema = z.strictObject({
-  currentPassword: z.string().min(1, 'Enter your current password').max(200),
+  // Not needed by an account that does not have a password yet.
+  currentPassword: z.string().max(200).default(''),
   newPassword: z.string().min(8, 'Use at least 8 characters').max(72),
 });
 const deleteSchema = z.strictObject({ password: z.string().max(200).optional() });
@@ -24,6 +25,8 @@ const profile = (user: UserDoc) => ({
   name: user.name,
   email: user.email,
   isDemo: user.isDemo,
+  hasPassword: user.hasPassword,
+  githubLogin: user.github?.login ?? null,
   createdAt: user.get('createdAt'),
 });
 
@@ -62,10 +65,11 @@ export const accountRoutes = ({ env, tokens, cache, realtime }: Deps) => {
 
     const { currentPassword, newPassword } = parse(passwordSchema, req.body);
     const user = await load(userId);
-    if (!(await bcrypt.compare(currentPassword, user.password))) {
+    if (user.hasPassword && !(await bcrypt.compare(currentPassword, user.password))) {
       throw badRequest('Your current password is not correct');
     }
     user.password = newPassword; // Hashed by the model before saving.
+    user.hasPassword = true;
     await user.save();
 
     // Anyone signed in elsewhere has to use the new password.
@@ -73,11 +77,20 @@ export const accountRoutes = ({ env, tokens, cache, realtime }: Deps) => {
     res.json({ success: true });
   });
 
+  router.delete('/github', careful, async (req, res) => {
+    const user = await load(currentUser(req).userId);
+    if (!user.hasPassword) {
+      throw badRequest('Set a password first, or you would have no way to sign in');
+    }
+    await User.updateOne({ _id: user._id }, { $unset: { github: 1 } });
+    res.json({ success: true });
+  });
+
   router.delete('/', careful, async (req, res) => {
     const { userId, isDemo } = currentUser(req);
     const { password } = parse(deleteSchema, req.body);
     const user = await load(userId);
-    if (!isDemo && !(await bcrypt.compare(password ?? '', user.password))) {
+    if (!isDemo && user.hasPassword && !(await bcrypt.compare(password ?? '', user.password))) {
       throw badRequest('Enter your password to delete the account');
     }
 

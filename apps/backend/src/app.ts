@@ -14,6 +14,7 @@ import { boardRoutes } from './routes/boards';
 import { indexRoutes } from './routes/indexes';
 import { insightRoutes } from './routes/insights';
 import { repoRoutes } from './routes/repos';
+import { repositoryRoutes } from './routes/repositories';
 import { reviewRoutes } from './routes/reviews';
 
 export const createApp = (deps: Deps) => {
@@ -61,6 +62,7 @@ export const createApp = (deps: Deps) => {
   api.use('/indexes', indexRoutes(deps));
   api.use('/reviews', reviewRoutes(deps));
   api.use('/repos', repoRoutes(deps));
+  api.use('/repositories', repositoryRoutes(deps));
   // These routers define their own full paths and authenticate per request.
   api.use(scoped(['/boards', '/tasks'], boardRoutes(deps)));
   api.use(scoped(['/code', '/planner'], assistRoutes(deps)));

@@ -10,6 +10,8 @@ import { User, UserDoc } from '../models/User';
 import { createBoard } from '../services/boards';
 import { createDemoUser } from '../services/demo';
 import { createSessions } from '../services/sessions';
+import { createVault } from '../services/crypto';
+import { githubAuthRoutes } from './githubAuth';
 
 const COOKIE = 'dp_refresh';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -36,7 +38,8 @@ const publicUser = (user: UserDoc) => ({
   isDemo: user.isDemo,
 });
 
-export const authRoutes = ({ env, tokens, cache, realtime }: Deps) => {
+export const authRoutes = (deps: Deps) => {
+  const { env, tokens, cache, realtime, oauth } = deps;
   const router = Router();
   const sessions = createSessions(tokens, env.SESSION_MAX_DAYS * DAY_MS);
   // Password guessing must not become possible just because the counter is unavailable.
@@ -91,6 +94,30 @@ export const authRoutes = ({ env, tokens, cache, realtime }: Deps) => {
       return null;
     }
   };
+
+  // Lets the interface decide whether to offer GitHub.
+  router.get('/providers', (_req, res) => {
+    res.json({ success: true, data: { github: Boolean(oauth) } });
+  });
+
+  if (oauth && env.TOKEN_ENCRYPTION_KEY) {
+    router.use(
+      '/github',
+      rateLimit(cache, { name: 'github-auth', limit: 30, windowSeconds: 900, failClosed }),
+      githubAuthRoutes(deps, {
+        oauth,
+        vault: createVault(env.TOKEN_ENCRYPTION_KEY),
+        currentSession: async (req) => (await readCookie(req))?.user ?? null,
+        signIn: async (req, res, user) => {
+          const session = await sessions.start(
+            { userId: user.id, version: user.tokenVersion },
+            req.get('user-agent') ?? ''
+          );
+          setCookie(res, session.refreshToken, session.expiresAt);
+        },
+      })
+    );
+  }
 
   router.post(
     '/register',

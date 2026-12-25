@@ -9,6 +9,7 @@ import { Chunk } from '../models/Chunk';
 import { RepoIndex, IndexStatus } from '../models/RepoIndex';
 import type { Realtime } from '../realtime/events';
 import type { GitHubApi } from '../services/github';
+import type { GitHubFor } from '../services/githubAccess';
 import { chunkFile } from './chunker';
 import { embedAll, embeddingHash } from './embedding';
 import { filePriority, isIndexable, languageOf } from './files';
@@ -18,6 +19,7 @@ const DOWNLOAD_CONCURRENCY = 8;
 export interface IndexerDeps {
   env: Env;
   github: GitHubApi;
+  githubFor?: GitHubFor;
   ai: AiGateway;
   realtime: Realtime;
   /** Overridable so tests do not really wait for quota windows. */
@@ -71,7 +73,7 @@ export const runIndex = async (
   deps: IndexerDeps,
   attempt: Attempt = { number: 1, max: 1 }
 ): Promise<void> => {
-  const { env, github, ai, realtime, wait = sleep } = deps;
+  const { env, ai, realtime, wait = sleep } = deps;
   const index = await RepoIndex.findById(indexId);
   if (!index) return; // Deleted while waiting in the queue.
 
@@ -89,6 +91,7 @@ export const runIndex = async (
     await report('fetching', 2);
 
     const { owner, repo } = index;
+    const github = deps.githubFor ? (await deps.githubFor(userId)).client : deps.github;
     const info = await github.getRepo(owner, repo);
     const sha = await github.getCommitSha(owner, repo, info.default_branch);
     const tree = await github.getTree(owner, repo, sha);

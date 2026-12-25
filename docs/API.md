@@ -60,6 +60,29 @@ Roles: **viewer** reads; **editor** also changes tasks; **owner** also manages t
 | `PATCH /tasks/:id` | editor | `title`, `description`, `priority`, `status`, `order`, `assigneeId` |
 | `DELETE /tasks/:id` | editor | |
 
+## Connected repositories
+
+| Method and path | Notes |
+| --- | --- |
+| `GET /repositories` | Each with its index status, including whether it is out of date |
+| `POST /repositories` | `url`. Public repositories, or private ones if you connected GitHub |
+| `GET, DELETE /repositories/:id` | |
+| `POST /repositories/:id/sync` | Refresh details and the newest commit |
+| `GET /repositories/:id/branches`, `/commits?ref=`, `/tree?ref=` | |
+| `GET /repositories/:id/file?ref=&path=` | Up to 200 KB; binary files return no content |
+| `GET /repositories/:id/readme` | |
+
+## GitHub sign-in (optional)
+
+Active only when `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `TOKEN_ENCRYPTION_KEY` are set.
+
+| Method and path | Notes |
+| --- | --- |
+| `GET /auth/providers` | Whether GitHub is offered |
+| `GET /auth/github/start` (`?link=1` to connect an account) | Redirects to GitHub |
+| `GET /auth/github/callback` | Signs in, or connects, then redirects to the app |
+| `DELETE /account/github` | Requires that a password is set |
+
 ## Repositories and AI
 
 Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `error`. Asking also sends

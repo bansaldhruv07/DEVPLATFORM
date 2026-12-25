@@ -37,6 +37,11 @@ const schema = z.object({
   GEMINI_MODELS: z.string().default('gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash'),
   GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
   GITHUB_TOKEN: z.string().optional(),
+  /** GitHub sign-in is switched on only when these three are all set. */
+  GITHUB_CLIENT_ID: z.string().optional(),
+  GITHUB_CLIENT_SECRET: z.string().optional(),
+  /** Encrypts GitHub tokens in the database. Changing it disconnects every account. */
+  TOKEN_ENCRYPTION_KEY: z.string().min(32, 'must be at least 32 characters').optional(),
 
   AI_DAILY_LIMIT: count(150),
   AI_DEMO_DAILY_LIMIT: count(30),
@@ -96,6 +101,9 @@ export const loadEnv = (source: Record<string, string | undefined> = process.env
 
   return parsed.data;
 };
+
+export const githubSignInEnabled = (env: Env): boolean =>
+  Boolean(env.GITHUB_CLIENT_ID && env.GITHUB_CLIENT_SECRET && env.TOKEN_ENCRYPTION_KEY);
 
 export const allowedOrigins = (env: Env): string[] => {
   const origins = env.CLIENT_URL.split(',')

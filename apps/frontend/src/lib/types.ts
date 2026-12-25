@@ -221,3 +221,54 @@ export interface Insights {
     byFeature: Array<{ feature: string; calls: number; tokens: number; averageMs: number | null; failures: number }>;
   };
 }
+
+// ── Connected repositories ─────────────────────────────────────────────────
+export interface ConnectedRepository {
+  id: string;
+  owner: string;
+  repo: string;
+  description: string;
+  language: string | null;
+  stars: number;
+  isPrivate: boolean;
+  defaultBranch: string;
+  headSha: string;
+  pushedAt?: string;
+  syncedAt: string;
+  index: { id: string; status: IndexStatus; outdated: boolean } | null;
+}
+
+export interface BranchInfo {
+  name: string;
+  sha: string;
+}
+
+export interface CommitInfo {
+  sha: string;
+  url: string;
+  message: string;
+  author: string;
+  date: string | null;
+}
+
+export interface TreeEntry {
+  path: string;
+  type: 'blob' | 'tree';
+  size: number;
+}
+
+export interface TreeListing {
+  sha: string;
+  entries: TreeEntry[];
+  truncated: boolean;
+}
+
+export interface FileContent {
+  path: string;
+  sha: string;
+  language: string;
+  binary: boolean;
+  truncated: boolean;
+  content: string;
+  url: string;
+}

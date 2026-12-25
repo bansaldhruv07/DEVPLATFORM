@@ -1,5 +1,5 @@
 import {
-  ChartColumn, Code2, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, Settings, SquareKanban,
+  ChartColumn, Code2, FolderGit2, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, Settings, SquareKanban,
 } from 'lucide-react';
 
 /** `key` is the second keystroke of the "G then …" shortcut. */
@@ -8,6 +8,7 @@ export const NAV = [
     section: 'Workspace',
     items: [
       { href: '/dashboard', label: 'Overview', icon: LayoutGrid, key: 'o', keywords: 'home start' },
+      { href: '/dashboard/repositories', label: 'Repositories', icon: FolderGit2, key: 'c', keywords: 'code files branches commits github connect' },
       { href: '/dashboard/ask', label: 'Ask codebase', icon: MessagesSquare, key: 'a', keywords: 'chat search rag question repository' },
       { href: '/dashboard/review', label: 'PR review', icon: GitPullRequest, key: 'r', keywords: 'pull request diff code review' },
       { href: '/dashboard/planner', label: 'Planner', icon: ListChecks, key: 'p', keywords: 'plan tasks goal sprint' },

@@ -61,11 +61,26 @@ export const fakeGitHub: GitHubApi = {
   getCommitSha: async () => 'abc123',
   getTree: async () =>
     Object.entries(FILES).map(([path, content]) => ({ path, type: 'blob' as const, size: content.length })),
-  getFile: async (_o, _r, _s, path) => FILES[path],
+  getFile: async (_o, _r, _s, path) => {
+    if (!(path in FILES)) throw notFound('Not found on GitHub. Is it public?');
+    return FILES[path];
+  },
   getLanguages: async () => ({ TypeScript: 100 }),
   getCommitActivity: async () => [{ week: 0, total: 4 }],
   getReadme: async () => FILES['README.md'],
   getContributorCount: async () => 2,
+  getBranches: async () => [
+    { name: 'main', commit: { sha: 'abc123' } },
+    { name: 'dev', commit: { sha: 'def456' } },
+  ],
+  getCommits: async () => [
+    {
+      sha: 'abc123',
+      html_url: 'https://github.com/a/b/commit/abc123',
+      commit: { message: 'First commit', author: { name: 'Ada', date: '2026-01-02T00:00:00Z' } },
+      author: { login: 'ada' },
+    },
+  ],
   getPull: async (_o, _r, number) => ({ title: 'Sample', html_url: 'https://github.com/a/b/pull/1', number, changed_files: 1 }),
   getPullFiles: async () => [{ filename: 'src/a.ts', status: 'modified', patch: '@@ -1 +1,2 @@\n const a = 1;\n+eval(input);' }],
 };

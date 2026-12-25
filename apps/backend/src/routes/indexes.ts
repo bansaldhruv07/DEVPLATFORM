@@ -64,7 +64,7 @@ export const searchIndex = async (
 };
 
 export const indexRoutes = (deps: Deps) => {
-  const { env, tokens, cache, ai, github, queue, retrievers } = deps;
+  const { env, tokens, cache, ai, github, githubFor, queue, retrievers } = deps;
   const router = Router();
   router.use(authenticate(tokens));
 
@@ -105,7 +105,8 @@ export const indexRoutes = (deps: Deps) => {
       const input = parseRepoUrl(url);
 
       // Confirm it exists and is public before queueing, and use GitHub's spelling.
-      const info = await github.getRepo(input.owner, input.repo);
+      const client = githubFor ? (await githubFor(user.userId)).client : github;
+      const info = await client.getRepo(input.owner, input.repo);
       const [owner, repo] = info.full_name.split('/');
 
       let index = await RepoIndex.findOne({ userId: user.userId, owner, repo });

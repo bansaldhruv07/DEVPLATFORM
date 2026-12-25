@@ -5,6 +5,8 @@ import type { RetrieverStore } from './rag/store';
 import type { Realtime } from './realtime/events';
 import type { CacheStore } from './services/cache';
 import type { GitHubApi } from './services/github';
+import type { GitHubFor } from './services/githubAccess';
+import type { GitHubOAuth } from './services/githubOAuth';
 import type { Tokens } from './services/tokens';
 
 /**
@@ -15,7 +17,12 @@ export interface Deps {
   env: Env;
   cache: CacheStore;
   tokens: Tokens;
+  /** Reads public repositories. */
   github: GitHubApi;
+  /** A client for one user: their own token if they connected GitHub. */
+  githubFor?: GitHubFor;
+  /** Present only when GitHub sign-in is configured. */
+  oauth?: GitHubOAuth;
   ai: AiGateway;
   realtime: Realtime;
   queue: IndexQueue;

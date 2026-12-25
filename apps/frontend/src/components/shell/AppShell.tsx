@@ -27,7 +27,7 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
           <p className="label mb-2 px-3">{group.section}</p>
           <ul className="space-y-px">
             {group.items.map((item) => {
-              const active = pathname === item.href;
+              const active = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(`${item.href}/`));
               number++;
               return (
                 <li key={item.href}>

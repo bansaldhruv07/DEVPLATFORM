@@ -4,8 +4,8 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 4. Next action: repository browser (GitHub client methods, `routes/repositories.ts`,
-  `/dashboard/repositories`), then GitHub sign-in that stays off until OAuth credentials exist.
+- Current phase: 5. Next action: incremental indexing by file blob SHA (`rag/indexer.ts`), then questions about
+  an open file, architecture explanation, documentation generation and issue analysis.
   Browser checks: start API on 5055 and web on 3055, then `WEB=http://localhost:3055 npm run e2e`.
 
 ## Rules in force

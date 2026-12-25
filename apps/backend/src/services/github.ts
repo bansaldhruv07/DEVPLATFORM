@@ -42,6 +42,18 @@ export interface PullFile {
   patch?: string;
 }
 
+export interface Branch {
+  name: string;
+  commit: { sha: string };
+}
+
+export interface Commit {
+  sha: string;
+  html_url: string;
+  commit: { message: string; author: { name: string; date: string } | null };
+  author: { login: string } | null;
+}
+
 export interface GitHubApi {
   getRepo(owner: string, repo: string): Promise<RepoInfo>;
   getCommitSha(owner: string, repo: string, ref: string): Promise<string>;
@@ -53,6 +65,8 @@ export interface GitHubApi {
   getContributorCount(owner: string, repo: string): Promise<number>;
   getPull(owner: string, repo: string, number: number): Promise<PullRequest>;
   getPullFiles(owner: string, repo: string, number: number): Promise<PullFile[]>;
+  getBranches(owner: string, repo: string): Promise<Branch[]>;
+  getCommits(owner: string, repo: string, sha: string): Promise<Commit[]>;
 }
 
 // Strict patterns: only validated names are ever placed into a request URL.
@@ -74,6 +88,20 @@ export const parseRepoUrl = (input: string) => {
   return { owner: match[1], repo: match[2].replace(/\.git$/, '') };
 };
 
+/**
+ * A branch name, tag or commit id that is safe to place in a URL. Dot segments would
+ * be resolved by the URL parser and could point at a different repository.
+ */
+export const isSafeRef = (ref: string) =>
+  /^[A-Za-z0-9._/#@+-]{1,200}$/.test(ref) && isSafePath(ref);
+
+/** A repository-relative file path with no way to climb out of the repository. */
+export const isSafePath = (path: string) =>
+  path.length > 0 &&
+  path.length <= 500 &&
+  !path.includes('\\') &&
+  path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
+
 export const parsePullUrl = (input: string) => {
   const match = PULL_URL.exec(input.trim());
   if (!match || /^\.+$/.test(match[2])) {
@@ -83,14 +111,24 @@ export const parsePullUrl = (input: string) => {
 };
 
 const API = 'https://api.github.com';
+const RAW = 'https://raw.githubusercontent.com';
 const TIMEOUT_MS = 15_000;
 
 export class GitHubClient implements GitHubApi {
-  constructor(private token?: string) {}
+  /**
+   * `allowPrivate` must only be true for a token belonging to the person asking. The
+   * server's own token may see its owner's private code.
+   */
+  constructor(
+    private token?: string,
+    private readonly options: { allowPrivate?: boolean } = {}
+  ) {}
 
   private async request(url: string, accept = 'application/vnd.github+json'): Promise<Response> {
     const headers: Record<string, string> = { Accept: accept, 'User-Agent': 'DevPlatform' };
-    if (this.token && url.startsWith(API)) headers.Authorization = `Bearer ${this.token}`;
+    const sendToken =
+      url.startsWith(API) || (this.options.allowPrivate && url.startsWith(RAW));
+    if (this.token && sendToken) headers.Authorization = `Bearer ${this.token}`;
 
     let response: Response;
     try {
@@ -121,7 +159,9 @@ export class GitHubClient implements GitHubApi {
   async getRepo(owner: string, repo: string) {
     const info = await this.json<RepoInfo>(`/repos/${owner}/${repo}`);
     // The server's token may be able to read its owner's private code. Users must not.
-    if (info.private) throw notFound('Not found on GitHub. Is it public?');
+    if (info.private && !this.options.allowPrivate) {
+      throw notFound('Not found on GitHub. Is it public?');
+    }
     return info;
   }
 
@@ -143,7 +183,7 @@ export class GitHubClient implements GitHubApi {
     const encoded = path.split('/').map(encodeURIComponent).join('/');
     // The raw host serves file contents without using up the API rate limit.
     const response = await this.request(
-      `https://raw.githubusercontent.com/${owner}/${repo}/${sha}/${encoded}`,
+      `${RAW}/${owner}/${repo}/${sha}/${encoded}`,
       '*/*'
     );
     return response.text();
@@ -188,6 +228,14 @@ export class GitHubClient implements GitHubApi {
     if (last) return Number(last[1]);
     if (response.status === 204) return 0;
     return ((await response.json()) as unknown[]).length;
+  }
+
+  getBranches(owner: string, repo: string) {
+    return this.json<Branch[]>(`/repos/${owner}/${repo}/branches?per_page=100`);
+  }
+
+  getCommits(owner: string, repo: string, sha: string) {
+    return this.json<Commit[]>(`/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(sha)}&per_page=30`);
   }
 
   getPull(owner: string, repo: string, number: number) {
