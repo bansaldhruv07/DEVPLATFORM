@@ -1,0 +1,206 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { askSystem } from '../ai/prompts';
+import type { Deps } from '../deps';
+import { AppError, badRequest, notFound } from '../lib/errors';
+import { streamEvents } from '../lib/sse';
+import { objectId, parse } from '../lib/validate';
+import { authenticate, currentUser } from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
+import { Chunk } from '../models/Chunk';
+import { RepoIndex } from '../models/RepoIndex';
+import { User } from '../models/User';
+import { publicIndex } from '../rag/indexer';
+import { chooseStrategy, formatSources, Hit } from '../rag/retriever';
+import { parseRepoUrl } from '../services/github';
+
+const STALE_JOB_MS = 15 * 60 * 1000;
+
+const askSchema = z.object({
+  question: z.string().trim().min(3, 'Ask a longer question').max(1000),
+  history: z
+    .array(z.object({ role: z.enum(['user', 'model']), text: z.string().max(8000) }))
+    .max(8)
+    .default([]),
+});
+
+export const loadIndex = async (indexId: string, userId: string) => {
+  const index = await RepoIndex.findOne({ _id: indexId, userId });
+  if (!index) throw notFound('Repository not found');
+  return index;
+};
+
+/** Find the chunks most relevant to a query. Falls back to keyword search if needed. */
+export const searchIndex = async (
+  { ai, retrievers }: Deps,
+  index: Awaited<ReturnType<typeof loadIndex>>,
+  query: string,
+  options: { limit: number; signal?: AbortSignal }
+) => {
+  if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
+
+  const startedAt = Date.now();
+  let queryVector: number[] | null = null;
+  if (index.mode === 'hybrid') {
+    try {
+      [queryVector] = await ai.embed([query], 'query', options.signal);
+    } catch {
+      queryVector = null;
+    }
+  }
+  const embedMs = Date.now() - startedAt;
+
+  const retriever = await retrievers.load(index.id, index.updatedAt.getTime());
+  const searchStarted = Date.now();
+  const strategy = queryVector ? chooseStrategy(query) : ('keyword' as const);
+  const hits = retriever.search(query, queryVector, { limit: options.limit, strategy });
+
+  return {
+    hits,
+    strategy,
+    searched: retriever.documents.length,
+    timings: { embedMs, searchMs: Date.now() - searchStarted },
+  };
+};
+
+export const indexRoutes = (deps: Deps) => {
+  const { env, tokens, cache, ai, github, queue, retrievers } = deps;
+  const router = Router();
+  router.use(authenticate(tokens));
+
+  const publicSource = (
+    hit: Hit,
+    index: Awaited<ReturnType<typeof loadIndex>>,
+    position: number
+  ) => {
+    const { document } = hit;
+    const path = document.path.split('/').map(encodeURIComponent).join('/');
+    return {
+      id: position + 1,
+      path: document.path,
+      language: document.language,
+      startLine: document.startLine,
+      endLine: document.endLine,
+      content: document.content,
+      // A permalink to the indexed commit, so the cited lines never move.
+      url: `https://github.com/${index.owner}/${index.repo}/blob/${index.commitSha}/${path}#L${document.startLine}-L${document.endLine}`,
+      keywordRank: hit.keywordRank,
+      vectorRank: hit.vectorRank,
+      similarity: hit.similarity,
+      score: hit.score,
+    };
+  };
+
+  router.get('/', async (req, res) => {
+    const indexes = await RepoIndex.find({ userId: currentUser(req).userId }).sort({ updatedAt: -1 });
+    res.json({ success: true, data: indexes.map(publicIndex) });
+  });
+
+  router.post(
+    '/',
+    rateLimit(cache, { name: 'index', limit: 10, windowSeconds: 600 }),
+    async (req, res) => {
+      const user = currentUser(req);
+      const { url } = parse(z.object({ url: z.string().min(3).max(300) }), req.body);
+      const input = parseRepoUrl(url);
+
+      // Confirm it exists and is public before queueing, and use GitHub's spelling.
+      const info = await github.getRepo(input.owner, input.repo);
+      const [owner, repo] = info.full_name.split('/');
+
+      let index = await RepoIndex.findOne({ userId: user.userId, owner, repo });
+      const busy =
+        index &&
+        ['queued', 'fetching', 'embedding'].includes(index.status) &&
+        Date.now() - index.updatedAt.getTime() < STALE_JOB_MS;
+
+      if (index && busy) {
+        res.status(202).json({ success: true, data: publicIndex(index) });
+        return;
+      }
+
+      if (!index && (await RepoIndex.countDocuments({ userId: user.userId })) >= env.INDEX_MAX_PER_USER) {
+        throw badRequest(`You can index up to ${env.INDEX_MAX_PER_USER} repositories. Remove one first.`);
+      }
+
+      await ai.consumeQuota(user);
+
+      if (!index) {
+        const owningUser = await User.findById(user.userId).select('expiresAt');
+        index = new RepoIndex({ userId: user.userId, owner, repo, expiresAt: owningUser?.expiresAt });
+      }
+      index.set({ status: 'queued', progress: 0, error: undefined });
+      await index.save();
+
+      try {
+        await queue.enqueue(index.id);
+      } catch {
+        index.set({ status: 'failed', error: 'The job queue is unavailable.' });
+        await index.save();
+        throw new AppError(503, 'The job queue is unavailable. Please try again.', 'queue_down');
+      }
+
+      res.status(202).json({ success: true, data: publicIndex(index) });
+    }
+  );
+
+  router.get('/:indexId', async (req, res) => {
+    const index = await loadIndex(objectId(req.params.indexId), currentUser(req).userId);
+    res.json({ success: true, data: publicIndex(index) });
+  });
+
+  router.delete('/:indexId', async (req, res) => {
+    const index = await loadIndex(objectId(req.params.indexId), currentUser(req).userId);
+    await Chunk.deleteMany({ indexId: index._id });
+    await index.deleteOne();
+    retrievers.forget(index.id);
+    res.json({ success: true });
+  });
+
+  router.post(
+    '/:indexId/ask',
+    rateLimit(cache, { name: 'ask', limit: 15, windowSeconds: 60 }),
+    async (req, res) => {
+      const user = currentUser(req);
+      const index = await loadIndex(objectId(req.params.indexId), user.userId);
+      const { question, history } = parse(askSchema, req.body);
+      if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
+      await ai.consumeQuota(user);
+
+      await streamEvents(req, res, async ({ send, signal }) => {
+        // A follow-up such as "and where is it called?" needs the previous question to search well.
+        const previous = history.filter((turn) => turn.role === 'user').at(-1)?.text;
+        const query = previous ? `${previous}\n${question}` : question;
+        const result = await searchIndex(deps, index, query, { limit: 8, signal });
+
+        send('retrieval', {
+          strategy: result.strategy,
+          searched: result.searched,
+          timings: result.timings,
+          sources: result.hits.map((hit, i) => publicSource(hit, index, i)),
+        });
+
+        if (result.hits.length === 0) {
+          send('token', { text: 'Nothing in the indexed files matched that question. Try naming a function, file or feature.' });
+          send('done', {});
+          return;
+        }
+
+        const { model, usage, latencyMs } = await ai.stream(
+          user.userId,
+          'ask',
+          {
+            system: askSystem(`${index.owner}/${index.repo}`),
+            prompt: `${formatSources(result.hits)}\n\nQuestion: ${question}`,
+            history,
+            signal,
+          },
+          (text) => send('token', { text })
+        );
+        send('done', { model, usage, latencyMs });
+      });
+    }
+  );
+
+  return router;
+};

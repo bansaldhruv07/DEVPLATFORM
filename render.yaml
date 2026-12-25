@@ -1,0 +1,46 @@
+# Render Blueprint: the API and its Redis-compatible queue.
+# The database is MongoDB Atlas, and the web app is deployed to Vercel.
+services:
+  - type: web
+    name: devplatform-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build -w apps/backend
+    startCommand: npm start -w apps/backend
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: '22'
+      - key: NODE_ENV
+        value: production
+      # Proxies trusted when reading client IPs. After deploying, check the logged IPs:
+      # auth requests arrive through Vercel's rewrite, which adds a hop.
+      - key: TRUST_PROXY
+        value: '1'
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: devplatform-queue
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # Entered in the dashboard, never committed.
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GITHUB_TOKEN
+        sync: false
+
+  - type: keyvalue
+    name: devplatform-queue
+    plan: free
+    region: singapore
+    # The job queue requires that keys are never evicted.
+    maxmemoryPolicy: noeviction
+    ipAllowList: []

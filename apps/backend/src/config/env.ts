@@ -1,0 +1,74 @@
+import { z } from 'zod';
+
+const flag = z
+  .enum(['true', 'false'])
+  .default('false')
+  .transform((value) => value === 'true');
+
+const count = (fallback: number) => z.coerce.number().int().positive().default(fallback);
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
+  PORT: count(5000),
+  /** Comma-separated list of browser origins allowed to call the API. */
+  CLIENT_URL: z.string().default('http://localhost:3000'),
+  /** Number of reverse proxies in front of the app (used to read the client IP). */
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+
+  MONGODB_URI: z.string({ error: 'MONGODB_URI is required' }),
+  DB_NAME: z.string().optional(),
+
+  REDIS_URL: z.string().optional(),
+  REDIS_HOST: z.string().optional(),
+  REDIS_PORT: count(6379),
+  REDIS_PASSWORD: z.string().optional(),
+  /** Run with an in-memory cache and in-process jobs (local development only). */
+  DISABLE_REDIS: flag,
+
+  JWT_ACCESS_SECRET: z.string({ error: 'JWT_ACCESS_SECRET is required' }),
+  JWT_REFRESH_SECRET: z.string({ error: 'JWT_REFRESH_SECRET is required' }),
+  JWT_ACCESS_EXPIRE: z.string().default('15m'),
+  JWT_REFRESH_EXPIRE: z.string().default('7d'),
+
+  GEMINI_API_KEY: z.string().optional(),
+  /** Tried in order; the next one is used when a model is overloaded or unavailable. */
+  GEMINI_MODELS: z.string().default('gemini-3.5-flash-lite,gemini-3.1-flash-lite,gemini-3.5-flash'),
+  GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
+  GITHUB_TOKEN: z.string().optional(),
+
+  AI_DAILY_LIMIT: count(150),
+  AI_DEMO_DAILY_LIMIT: count(30),
+  /** Shared ceiling for all demo accounts, so a public demo cannot drain the API key. */
+  AI_DEMO_GLOBAL_LIMIT: count(400),
+
+  INDEX_MAX_FILES: count(150),
+  INDEX_MAX_CHUNKS: count(400),
+  INDEX_MAX_PER_USER: count(8),
+});
+
+export type Env = z.infer<typeof schema>;
+
+export const loadEnv = (source: Record<string, string | undefined> = process.env): Env => {
+  // Treat empty strings as "not set" so that defaults apply to blank .env lines.
+  const cleaned = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''));
+  const parsed = schema.safeParse(cleaned);
+
+  if (!parsed.success) {
+    const problems = parsed.error.issues
+      .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
+      .join('\n');
+    throw new Error(`Invalid environment configuration:\n${problems}`);
+  }
+
+  return parsed.data;
+};
+
+export const allowedOrigins = (env: Env): string[] => {
+  const origins = env.CLIENT_URL.split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+
+  if (env.NODE_ENV !== 'production') origins.push('http://localhost:3000');
+
+  return [...new Set(origins)];
+};

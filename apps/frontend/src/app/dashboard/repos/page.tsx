@@ -1,242 +1,193 @@
 'use client';
 
 import { useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { repoAPI } from '@/lib/api';
-import { AnalysisResult } from '@/types/repo';
-import ScoreRing from '@/components/repo/ScoreRing';
-import HealthBreakdown from '@/components/repo/HealthBreakdown';
-import TechStackChart from '@/components/repo/TechStackChart';
-import RepoStats from '@/components/repo/RepoStats';
-import AIAnalysis from '@/components/repo/AIAnalysis';
-import AnalysisSkeleton from '@/components/repo/AnalysisSkeleton';
+import { motion } from 'framer-motion';
+import { ArrowUpRight, CircleCheck, HeartPulse, OctagonAlert, Sparkle, TriangleAlert } from 'lucide-react';
+import { errorMessage, post } from '@/lib/api';
+import { compact, shortDate, timeAgo } from '@/lib/format';
+import { useStream } from '@/lib/stream';
+import type { HealthReport } from '@/lib/types';
+import { BarChart } from '@/components/charts/BarChart';
+import { Meter, ScoreDial, Stat, Ticker } from '@/components/charts/Figures';
+import { Button, EmptyState, ErrorNote, PageHeader, Skeleton, inputClass } from '@/components/ui';
+import { Markdown } from '@/components/ui/Code';
 
-export default function RepoAnalyzerPage() {
-  const [repoUrl, setRepoUrl] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [result, setResult] = useState<AnalysisResult | null>(null);
-  const [error, setError] = useState('');
+const EXAMPLES = ['vercel/next.js', 'expressjs/express', 'pallets/flask'];
 
-  const handleAnalyze = async () => {
-    if (!repoUrl.trim()) {
-      setError('Please enter a GitHub repository URL');
-      return;
-    }
+const TONES = {
+  good: { icon: CircleCheck, color: 'text-good' },
+  warn: { icon: TriangleAlert, color: 'text-warn' },
+  bad: { icon: OctagonAlert, color: 'text-bad' },
+};
 
-    if (!repoUrl.includes('github.com')) {
-      setError('Please enter a valid GitHub URL');
-      return;
-    }
+export default function RepoHealthPage() {
+  const [url, setUrl] = useState('');
+  const [report, setReport] = useState<HealthReport | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const [summary, setSummary] = useState('');
+  const stream = useStream();
 
-    setError('');
-    setIsLoading(true);
-    setResult(null);
-
+  const analyse = async (value: string) => {
+    if (!value.trim() || busy) return;
+    setUrl(value);
+    setBusy(true);
+    setProblem('');
+    setReport(null);
+    setSummary('');
+    stream.stop();
+    stream.setError('');
     try {
-      const response = await repoAPI.analyze(repoUrl);
-      const data = response.data.data;
-      setResult(data);
-
-      if (data.jobId) {
-        const jobId = data.jobId;
-        const pollInterval = setInterval(async () => {
-          try {
-            const statusResponse = await repoAPI.getJobStatus(jobId);
-            const { status, result: jobResult, error: jobError } = statusResponse.data.data;
-
-            if (status === 'completed') {
-              clearInterval(pollInterval);
-              setResult((prev) => {
-                if (!prev || prev.jobId !== jobId) return prev;
-                return {
-                  ...prev,
-                  aiAnalysis: jobResult || '',
-                };
-              });
-            } else if (status === 'failed') {
-              clearInterval(pollInterval);
-              setResult((prev) => {
-                if (!prev || prev.jobId !== jobId) return prev;
-                return {
-                  ...prev,
-                  aiAnalysis: `❌ AI analysis failed: ${jobError || 'Unknown error'}`,
-                };
-              });
-            }
-          } catch (err) {
-            clearInterval(pollInterval);
-            setResult((prev) => {
-              if (!prev || prev.jobId !== jobId) return prev;
-              return {
-                ...prev,
-                aiAnalysis: '❌ Failed to check AI analysis job status.',
-              };
-            });
-          }
-        }, 2000);
-
-        // Safety timeout after 60 seconds
-        setTimeout(() => {
-          clearInterval(pollInterval);
-        }, 60000);
-      }
-    } catch (err: any) {
-      setError(
-        err.response?.data?.message || 'Analysis failed. Please try again.'
-      );
+      setReport(await post<HealthReport>('/repos/health', { url: value }));
+    } catch (error) {
+      setProblem(errorMessage(error));
     } finally {
-      setIsLoading(false);
+      setBusy(false);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter') handleAnalyze();
+  const summarise = () => {
+    setSummary('');
+    void stream.start('/repos/summary', { url: report!.repository.fullName }, (event, data) => {
+      if (event === 'token') setSummary((s) => s + data.text);
+    });
   };
-
-  const exampleRepos = [
-    'https://github.com/vercel/next.js',
-    'https://github.com/facebook/react',
-    'https://github.com/microsoft/TypeScript',
-  ];
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-3xl font-bold text-gray-900">
-            Repository Analyzer
-          </h1>
-          <p className="text-gray-600 mt-1">
-            Analyze any GitHub repository for health, tech stack, and AI-powered insights
-          </p>
-        </motion.div>
+    <>
+      <PageHeader eyebrow="Due diligence" title="Repository health">
+        A transparent score from public GitHub data, before you depend on a project or contribute to it.
+      </PageHeader>
 
-        {/* Input Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 mb-6"
-        >
-          <div className="flex gap-3">
-            <div className="flex-1">
-              <input
-                type="url"
-                value={repoUrl}
-                onChange={(e) => {
-                  setRepoUrl(e.target.value);
-                  setError('');
-                }}
-                onKeyDown={handleKeyDown}
-                placeholder="https://github.com/owner/repository"
-                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-transparent text-gray-900 placeholder-gray-400"
-              />
-              {error && (
-                <p className="mt-2 text-sm text-red-600">{error}</p>
-              )}
-            </div>
-            <button
-              onClick={handleAnalyze}
-              disabled={isLoading}
-              className="px-6 py-3 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
-            >
-              {isLoading ? (
-                <span className="flex items-center gap-2">
-                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
-                  </svg>
-                  Analyzing...
-                </span>
-              ) : (
-                'Analyze'
-              )}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void analyse(url);
+        }}
+        className="panel mb-5 p-4"
+      >
+        <div className="flex flex-wrap gap-2">
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="owner/repo or GitHub link" aria-label="Repository" className={`${inputClass} h-11 min-w-0 flex-1 font-mono text-sm`} />
+          <Button type="submit" variant="primary" size="lg" className="!h-11" busy={busy}>Analyse</Button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+          <span className="label mr-1">Examples</span>
+          {EXAMPLES.map((name) => (
+            <button key={name} type="button" onClick={() => analyse(name)} className="rounded-sm border border-rule-strong px-2 py-1 font-mono text-[0.6875rem] hover:border-cobalt hover:text-cobalt">
+              {name}
             </button>
-          </div>
+          ))}
+        </div>
+      </form>
 
-          {/* Example repos */}
-          <div className="mt-4">
-            <p className="text-xs text-gray-500 mb-2">Try an example:</p>
-            <div className="flex flex-wrap gap-2">
-              {exampleRepos.map((url) => (
-                <button
-                  key={url}
-                  onClick={() => setRepoUrl(url)}
-                  className="text-xs px-3 py-1.5 bg-gray-100 text-gray-600 rounded-full hover:bg-indigo-50 hover:text-indigo-600 transition-colors"
-                >
-                  {url.replace('https://github.com/', '')}
-                </button>
+      {problem && <ErrorNote onRetry={() => analyse(url)}>{problem}</ErrorNote>}
+      {busy && (
+        <div role="status" aria-label="Analysing" className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <Skeleton className="h-64" />
+          <Skeleton className="h-64 lg:col-span-2" />
+          <Skeleton className="h-56 lg:col-span-3" />
+        </div>
+      )}
+      {!busy && !report && !problem && (
+        <EmptyState icon={<HeartPulse />} title="Pick a repository">
+          You will see its score, commit activity, languages and warning signs.
+        </EmptyState>
+      )}
+
+      {report && (
+        <motion.div initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <section className="panel marked flex flex-col items-center p-5">
+            <ScoreDial score={report.health.overall} grade={report.health.grade} />
+            <div className="mt-5 w-full space-y-3.5">
+              {Object.entries(report.health.breakdown).map(([name, value], i) => (
+                <Meter key={name} label={name} value={value} max={25} delay={0.2 + i * 0.1} />
               ))}
             </div>
-          </div>
-        </motion.div>
+          </section>
 
-        {/* Loading State */}
-        <AnimatePresence>
-          {isLoading && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-            >
-              <AnalysisSkeleton />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Results */}
-        <AnimatePresence>
-          {result && !isLoading && (
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="space-y-4"
-            >
-              {/* Row 1: Repo Stats + Score Ring */}
-              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div className="lg:col-span-2">
-                  <RepoStats
-                    repository={result.repository}
-                    metrics={result.metrics}
-                  />
-                </div>
-                <div className="bg-white rounded-xl p-6 shadow-sm border border-gray-100 flex flex-col items-center justify-center">
-                  <ScoreRing
-                    score={result.healthScore.overall}
-                    grade={result.healthScore.grade}
-                  />
-                  <div className="mt-4 text-center">
-                    <p className="text-sm text-gray-500">
-                      Grade:{' '}
-                      <span className="font-bold text-gray-900">
-                        {result.healthScore.grade}
-                      </span>
-                    </p>
-                  </div>
-                </div>
+          <section className="panel p-5 lg:col-span-2">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
+                <h2 className="display break-words text-2xl">{report.repository.fullName}</h2>
+                <p className="mt-1 max-w-xl text-sm text-ink-2">{report.repository.description}</p>
               </div>
+              <a href={report.repository.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-sm font-semibold text-cobalt">
+                GitHub <ArrowUpRight className="size-4" />
+              </a>
+            </div>
+            <p className="mt-2 font-mono text-[0.6875rem] text-ink-3">
+              {report.repository.language ?? 'Mixed'} · {report.repository.license ?? 'No licence'} · last push {timeAgo(report.repository.lastPush)}
+            </p>
 
-              {/* Row 2: Health Breakdown + Tech Stack */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <HealthBreakdown breakdown={result.healthScore.breakdown} />
-                <TechStackChart techStack={result.techStack} />
-              </div>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Stat label="Stars" index={0}><Ticker value={report.repository.stars} format={compact} /></Stat>
+              <Stat label="Forks" index={1}><Ticker value={report.repository.forks} format={compact} /></Stat>
+              <Stat label="Contributors" index={2}><Ticker value={report.metrics.contributors} format={compact} /></Stat>
+              <Stat label="Open issues" index={3} note="includes pull requests"><Ticker value={report.repository.openIssues} format={compact} /></Stat>
+            </div>
 
-              {/* Row 3: AI Analysis */}
-              <AIAnalysis
-                analysis={result.aiAnalysis}
-                insights={result.healthScore.insights}
+            <ul className="mt-4 space-y-2 border-t border-rule pt-4">
+              {report.health.insights.map((insight) => {
+                const tone = TONES[insight.tone];
+                return (
+                  <li key={insight.text} className="flex items-start gap-2.5 text-sm">
+                    <tone.icon className={`mt-0.5 size-4 shrink-0 ${tone.color}`} aria-label={insight.tone} />
+                    {insight.text}
+                  </li>
+                );
+              })}
+              {report.health.insights.length === 0 && <li className="text-sm text-ink-3">No warning signs.</li>}
+            </ul>
+          </section>
+
+          <section className="panel p-5 lg:col-span-2">
+            <h3 className="display text-lg">Commits per week</h3>
+            <p className="mb-3 text-xs text-ink-3">Last 52 weeks, default branch</p>
+            {report.activity.length ? (
+              <BarChart
+                title="Week"
+                series={[{ name: 'Commits', color: 'var(--series-1)' }]}
+                data={report.activity.map((w) => ({ label: shortDate(new Date(w.week * 1000).toISOString()), values: [w.commits] }))}
               />
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </div>
-    </div>
+            ) : (
+              <p className="hatch rounded-md border border-dashed border-rule-strong p-6 text-center text-sm text-ink-2">
+                GitHub is still calculating these statistics. Analyse again in a minute.
+              </p>
+            )}
+          </section>
+
+          <section className="panel p-5">
+            <h3 className="display mb-4 text-lg">Languages</h3>
+            <div className="space-y-3.5">
+              {report.languages.slice(0, 6).map((language, i) => (
+                <Meter key={language.name} label={language.name} value={language.share} max={100} display={`${language.share.toFixed(1)}%`} delay={i * 0.08} />
+              ))}
+              {report.languages.length === 0 && <p className="text-sm text-ink-3">No language data.</p>}
+            </div>
+          </section>
+
+          <section className="panel p-5 lg:col-span-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="display text-lg">AI assessment</h3>
+              {stream.running ? (
+                <Button size="sm" onClick={stream.stop}>Stop</Button>
+              ) : (
+                <Button size="sm" variant="primary" onClick={summarise}>
+                  <Sparkle className="size-3.5" aria-hidden /> {summary ? 'Write again' : 'Write assessment'}
+                </Button>
+              )}
+            </div>
+            {stream.error && <div className="mt-3"><ErrorNote>{stream.error}</ErrorNote></div>}
+            {summary || stream.running ? (
+              <div className={`mt-3 max-w-3xl ${stream.running ? 'caret' : ''}`} aria-live="polite">
+                <Markdown>{summary}</Markdown>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-ink-2">A short written verdict based on the numbers above and the README.</p>
+            )}
+          </section>
+        </motion.div>
+      )}
+    </>
   );
 }

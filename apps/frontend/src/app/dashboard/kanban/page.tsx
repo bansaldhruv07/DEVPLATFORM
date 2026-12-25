@@ -1,287 +1,194 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
-import { motion } from 'framer-motion';
-import { useAuthStore } from '@/store/useAppStore';
-import { useKanbanStore, TaskStatus } from '@/store/useKanbanStore';
-import { useSocket } from '@/hooks/useSocket';
-import { api } from '@/lib/api';
-import KanbanColumn from '@/components/kanban/KanbanColumn';
-import OnlinePresence from '@/components/kanban/OnlinePresence';
-import CreateTaskModal from '@/components/kanban/CreateTaskModal';
+import { useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
+import { Link2, Plus } from 'lucide-react';
+import { errorMessage, post } from '@/lib/api';
+import { cx, initials } from '@/lib/format';
+import { useResource } from '@/lib/hooks';
+import type { Board } from '@/lib/types';
+import { BoardPicker } from '@/components/board/BoardPicker';
+import { KanbanBoard } from '@/components/board/KanbanBoard';
+import { TaskEditor } from '@/components/board/TaskEditor';
+import { useBoard } from '@/components/board/useBoard';
+import { Button, Dialog, ErrorNote, Field, PageHeader, Skeleton, inputClass } from '@/components/ui';
+import { toast } from '@/components/ui/Toaster';
+import { useAuth } from '@/store/auth';
 
-const BOARD_ID = 'default-board'; // Single board for now
+const param = (name: string) =>
+  typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name);
 
-export default function KanbanPage() {
-  const { user } = useAuthStore();
-  const {
-    tasks, onlineUsers, draggingTaskId, draggingUser,
-    setTasks, addTask, updateTask, deleteTask,
-    moveTask, setOnlineUsers, addOnlineUser, removeOnlineUser,
-    setDraggingTaskId, setDraggingUser,
-  } = useKanbanStore();
+export default function BoardPage() {
+  const me = useAuth((s) => s.user)!;
+  const boards = useResource<Board[]>('/boards');
+  const [chosen, setChosen] = useState<string | null>(() => param('board'));
+  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [name, setName] = useState('');
+  const joined = useRef(false);
 
-  const { socket, isConnected } = useSocket();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalStatus, setModalStatus] = useState<TaskStatus>('todo');
-  const [isLoading, setIsLoading] = useState(true);
+  // The invite link is handled before a default board is picked.
+  const [joining, setJoining] = useState(() => Boolean(param('invite')));
+  const boardId = joining ? null : (boards.data?.find((b) => b.id === chosen)?.id ?? boards.data?.[0]?.id ?? null);
+  const board = useBoard(boardId);
+  const { reload } = boards;
 
-  // ─── Load Tasks ──────────────────────────────────────────
   useEffect(() => {
-    const loadTasks = async () => {
-      try {
-        const response = await api.get(`/tasks/board/${BOARD_ID}`);
-        setTasks(response.data.data);
-      } catch (error) {
-        console.error('Failed to load tasks:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
+    const code = param('invite');
+    if (!code || joined.current) return;
+    joined.current = true;
 
-    loadTasks();
-  }, [setTasks]);
+    post<Board>('/boards/join', { code })
+      .then((result) => {
+        setChosen(result.id);
+        reload();
+        toast.success(`You joined “${result.name}”.`);
+      })
+      .catch((error) => toast.error(errorMessage(error)))
+      .finally(() => {
+        window.history.replaceState(null, '', '/dashboard/kanban');
+        setJoining(false);
+      });
+  }, [reload]);
 
-  // ─── Socket Events ───────────────────────────────────────
-  useEffect(() => {
-    if (!socket || !user) return;
-
-    // Join board room
-    socket.emit('board:join', {
-      boardId: BOARD_ID,
-      userName: user.name,
-    });
-
-    // Listen for events from other users
-    socket.on('board:online_users', (users) => {
-      setOnlineUsers(users);
-    });
-
-    socket.on('board:user_joined', (newUser) => {
-      addOnlineUser(newUser);
-    });
-
-    socket.on('board:user_left', ({ socketId }) => {
-      removeOnlineUser(socketId);
-    });
-
-    socket.on('task:created', ({ task }) => {
-      addTask(task);
-    });
-
-    socket.on('task:updated', ({ task }) => {
-      updateTask(task);
-    });
-
-    socket.on('task:deleted', ({ taskId }) => {
-      deleteTask(taskId);
-    });
-
-    socket.on('task:dragging', ({ taskId, userName }) => {
-      setDraggingUser({ taskId, userName });
-      // Clear after 3s if no update
-      setTimeout(() => setDraggingUser(null), 3000);
-    });
-
-    return () => {
-      socket.emit('board:leave', { boardId: BOARD_ID });
-      socket.off('board:online_users');
-      socket.off('board:user_joined');
-      socket.off('board:user_left');
-      socket.off('task:created');
-      socket.off('task:updated');
-      socket.off('task:deleted');
-      socket.off('task:dragging');
-    };
-  }, [socket, user, setOnlineUsers, addOnlineUser, removeOnlineUser,
-      addTask, updateTask, deleteTask, setDraggingUser]);
-
-  // ─── Handlers ────────────────────────────────────────────
-
-  const handleDrop = useCallback(
-    async (taskId: string, newStatus: TaskStatus) => {
-      // Find current task
-      const allTasks = Object.values(tasks).flat();
-      const task = allTasks.find((t) => t._id === taskId);
-      if (!task || task.status === newStatus) return;
-
-      // Optimistic update
-      moveTask(taskId, newStatus);
-      setDraggingTaskId(null);
-
-      try {
-        const response = await api.patch(`/tasks/${taskId}`, {
-          status: newStatus,
-        });
-
-        // Broadcast to others
-        socket?.emit('task:updated', {
-          boardId: BOARD_ID,
-          task: response.data.data,
-        });
-      } catch (error) {
-        // Rollback optimistic update
-        console.error('Failed to update task:', error);
-        moveTask(taskId, task.status); // Revert
-      }
-    },
-    [tasks, moveTask, setDraggingTaskId, socket]
-  );
-
-  const handleDragStart = useCallback(
-    (taskId: string) => {
-      setDraggingTaskId(taskId || null);
-      if (taskId) {
-        socket?.emit('task:dragging', {
-          boardId: BOARD_ID,
-          taskId,
-          userName: user?.name || 'Someone',
-        });
-      }
-    },
-    [setDraggingTaskId, socket, user]
-  );
-
-  const handleCreateTask = useCallback(
-    async (data: {
-      title: string;
-      description: string;
-      priority: any;
-      status: TaskStatus;
-    }) => {
-      try {
-        const response = await api.post('/tasks', {
-          ...data,
-          boardId: BOARD_ID,
-        });
-
-        const newTask = response.data.data;
-
-        // Add locally
-        addTask(newTask);
-
-        // Broadcast to others
-        socket?.emit('task:created', {
-          boardId: BOARD_ID,
-          task: newTask,
-        });
-      } catch (error) {
-        console.error('Failed to create task:', error);
-      }
-    },
-    [addTask, socket]
-  );
-
-  const handleDeleteTask = useCallback(
-    async (taskId: string) => {
-      // Optimistic delete
-      deleteTask(taskId);
-
-      try {
-        await api.delete(`/tasks/${taskId}`);
-
-        socket?.emit('task:deleted', {
-          boardId: BOARD_ID,
-          taskId,
-        });
-      } catch (error) {
-        console.error('Failed to delete task:', error);
-      }
-    },
-    [deleteTask, socket]
-  );
-
-  const handleOpenModal = (status: TaskStatus) => {
-    setModalStatus(status);
-    setIsModalOpen(true);
+  const invite = async () => {
+    const code = board.contents?.board.inviteCode;
+    const link = `${window.location.origin}/dashboard/kanban?invite=${code}`;
+    try {
+      await navigator.clipboard.writeText(link);
+      toast.success('Invite link copied. Anyone signed in who opens it joins this board.');
+    } catch {
+      toast.success(`Invite link: ${link}`);
+    }
   };
 
-  const columns: TaskStatus[] = ['todo', 'in-progress', 'review', 'done'];
+  const createBoard = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!name.trim()) return;
+    try {
+      const created = await post<Board>('/boards', { name });
+      setCreating(false);
+      setName('');
+      reload();
+      setChosen(created.id);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    }
+  };
 
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600" />
-      </div>
-    );
-  }
+  const task = board.contents?.tasks.find((t) => t._id === openTask);
+  const problem = boards.error || board.error;
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex items-center justify-between mb-6"
-        >
-          <div>
-            <h1 className="text-3xl font-bold text-gray-900">Kanban Board</h1>
-            <p className="text-gray-600 text-sm mt-1">
-              Real-time collaborative task management
-            </p>
-          </div>
+    <>
+      <PageHeader
+        eyebrow="Delivery"
+        title={board.contents?.board.name ?? 'Board'}
+        actions={
+          <>
+            <BoardPicker boards={boards.data} value={boardId} onChange={setChosen} />
+            <Button size="sm" onClick={() => setCreating(true)}>
+              <Plus className="size-3.5" aria-hidden /> New board
+            </Button>
+            <Button size="sm" variant="primary" onClick={invite} disabled={!board.contents}>
+              <Link2 className="size-3.5" aria-hidden /> Invite
+            </Button>
+          </>
+        }
+      >
+        Drag cards, or focus one and press Space to move it with the arrow keys. Enter opens it.
+      </PageHeader>
 
-          <div className="flex items-center gap-4">
-            {/* Connection status */}
-            <div className="flex items-center gap-2 text-xs">
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  isConnected ? 'bg-green-400 animate-pulse' : 'bg-red-400'
-                }`}
-              />
-              <span className="text-gray-500">
-                {isConnected ? 'Live' : 'Offline'}
-              </span>
-            </div>
-
-            {/* Online presence */}
-            <OnlinePresence
-              users={onlineUsers}
-              currentUserId={user?.id}
-            />
-
-            {/* Add task button */}
-            <button
-              onClick={() => handleOpenModal('todo')}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700 transition-colors"
-            >
-              + Add Task
-            </button>
-          </div>
-        </motion.div>
-
-        {/* Board */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="flex gap-4 overflow-x-auto pb-4"
-        >
-          {columns.map((status) => (
-            <KanbanColumn
-              key={status}
-              title={status}
-              status={status}
-              tasks={tasks[status]}
-              draggingTaskId={draggingTaskId}
-              draggingUser={draggingUser}
-              onDrop={handleDrop}
-              onCreateTask={handleOpenModal}
-              onDeleteTask={handleDeleteTask}
-              onDragStart={handleDragStart}
-            />
-          ))}
-        </motion.div>
+      <div className="mb-4 flex min-h-8 flex-wrap items-center gap-4" aria-live="polite">
+        <span className="label flex items-center gap-2">
+          <span className={cx('size-2 rounded-full', board.connected ? 'bg-good' : 'bg-bad')} aria-hidden />
+          {board.connected ? 'Live' : 'Reconnecting'}
+        </span>
+        <ul className="flex items-center gap-1.5" aria-label="People viewing this board">
+          <AnimatePresence>
+            {board.present.map((person) => (
+              <motion.li
+                key={person.userId}
+                layout
+                initial={{ scale: 0 }}
+                animate={{ scale: 1 }}
+                exit={{ scale: 0 }}
+                title={person.userId === me.id ? `${person.name} (you)` : person.name}
+                className={cx(
+                  'grid size-8 place-items-center rounded-md border-2 font-mono text-[0.6875rem] font-semibold',
+                  person.userId === me.id ? 'border-cobalt bg-cobalt text-cobalt-ink' : 'border-signal bg-signal-soft text-signal-text'
+                )}
+              >
+                {initials(person.name)}
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+        {board.contents && (
+          <span className="text-xs text-ink-3">
+            {board.contents.members.length} {board.contents.members.length === 1 ? 'member' : 'members'}
+          </span>
+        )}
       </div>
 
-      {/* Create Task Modal */}
-      <CreateTaskModal
-        isOpen={isModalOpen}
-        defaultStatus={modalStatus}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreateTask}
-      />
-    </div>
+      {problem && (
+        <div className="mb-4">
+          <ErrorNote onRetry={() => { boards.reload(); void board.load(); }}>{problem}</ErrorNote>
+        </div>
+      )}
+
+      {board.contents ? (
+        <KanbanBoard
+          tasks={board.contents.tasks}
+          members={board.contents.members}
+          moving={board.moving}
+          onOpen={setOpenTask}
+          onUpdate={board.update}
+          onCreate={(title, status) => board.create({ title, status })}
+          onDragChange={board.announceDrag}
+        />
+      ) : (
+        !problem && (
+          <div className="flex gap-4 overflow-hidden" role="status" aria-label="Loading board">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="w-[17.5rem] shrink-0 space-y-2 xl:flex-1">
+                <Skeleton className="h-5 w-24" />
+                <Skeleton className="h-24" />
+                <Skeleton className="h-20" />
+              </div>
+            ))}
+          </div>
+        )
+      )}
+
+      <Dialog open={Boolean(task)} onClose={() => setOpenTask(null)} title="Task" side>
+        {task && (
+          <TaskEditor
+            key={task._id}
+            task={task}
+            members={board.contents!.members}
+            onSave={(changes) => {
+              if (Object.keys(changes).length) void board.update(task._id, changes);
+              setOpenTask(null);
+            }}
+            onDelete={() => {
+              void board.remove(task._id);
+              setOpenTask(null);
+            }}
+          />
+        )}
+      </Dialog>
+
+      <Dialog open={creating} onClose={() => setCreating(false)} title="New board">
+        <form onSubmit={createBoard} className="space-y-4">
+          <Field label="Name">
+            {(p) => <input {...p} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className={`${inputClass} h-10`} />}
+          </Field>
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary" disabled={!name.trim()}>Create board</Button>
+          </div>
+        </form>
+      </Dialog>
+    </>
   );
 }

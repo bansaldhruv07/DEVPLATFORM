@@ -1,0 +1,71 @@
+import type { z } from 'zod';
+import type { AiProvider, EmbedKind, GenerateRequest, StreamEvent } from '../src/ai/provider';
+import { tokenize } from '../src/rag/tokenize';
+import { normalize } from '../src/rag/vector';
+import { notFound } from '../src/lib/errors';
+import type { GitHubApi, RepoInfo } from '../src/services/github';
+
+/** A deterministic stand-in for the model: no network, no cost. */
+export class FakeAi implements AiProvider {
+  readonly prompts: string[] = [];
+  nextJson: unknown = {};
+
+  async *stream(request: GenerateRequest): AsyncGenerator<StreamEvent> {
+    this.prompts.push(request.prompt);
+    yield { type: 'delta', text: 'Sessions are renewed ' };
+    yield { type: 'delta', text: 'in auth.ts [1].' };
+    yield { type: 'done', model: 'fake', usage: { inputTokens: 10, outputTokens: 5 } };
+  }
+
+  async generateJson<T extends z.ZodType>(request: GenerateRequest & { schema: T }) {
+    this.prompts.push(request.prompt);
+    return {
+      data: request.schema.parse(this.nextJson) as z.infer<T>,
+      model: 'fake',
+      usage: { inputTokens: 10, outputTokens: 5 },
+    };
+  }
+
+  /** Hashed bag of words, so texts that share words get similar vectors. */
+  async embed(texts: string[], _kind: EmbedKind) {
+    return texts.map((text) => {
+      const vector = new Array<number>(32).fill(0);
+      for (const token of tokenize(text)) {
+        let hash = 0;
+        for (const char of token) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+        vector[hash % 32] += 1;
+      }
+      return normalize(vector);
+    });
+  }
+}
+
+export const FILES: Record<string, string> = {
+  'README.md': '# Sample\nA small sample service.',
+  'src/auth.ts': 'export function refreshSession(token: string) {\n  return verify(token);\n}',
+  'src/chart.ts': 'export function drawChart(points: number[]) {\n  return points.length;\n}',
+  'node_modules/dep/index.js': 'module.exports = {};',
+};
+
+export const fakeGitHub: GitHubApi = {
+  async getRepo(owner, repo) {
+    if (repo === 'missing') throw notFound('Not found on GitHub. Is it public?');
+    return {
+      name: repo, full_name: `${owner}/${repo}`, private: false, description: 'Sample',
+      html_url: `https://github.com/${owner}/${repo}`, stargazers_count: 10, forks_count: 2,
+      open_issues_count: 1, subscribers_count: 1, created_at: '2025-01-01T00:00:00Z',
+      pushed_at: new Date().toISOString(), language: 'TypeScript', license: null,
+      default_branch: 'main',
+    } satisfies RepoInfo;
+  },
+  getCommitSha: async () => 'abc123',
+  getTree: async () =>
+    Object.entries(FILES).map(([path, content]) => ({ path, type: 'blob' as const, size: content.length })),
+  getFile: async (_o, _r, _s, path) => FILES[path],
+  getLanguages: async () => ({ TypeScript: 100 }),
+  getCommitActivity: async () => [{ week: 0, total: 4 }],
+  getReadme: async () => FILES['README.md'],
+  getContributorCount: async () => 2,
+  getPull: async (_o, _r, number) => ({ title: 'Sample', html_url: 'https://github.com/a/b/pull/1', number, changed_files: 1 }),
+  getPullFiles: async () => [{ filename: 'src/a.ts', status: 'modified', patch: '@@ -1 +1,2 @@\n const a = 1;\n+eval(input);' }],
+};

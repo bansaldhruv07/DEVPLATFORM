@@ -1,183 +1,140 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
-import { analyticsAPI } from '@/lib/api';
-import StatCard from '@/components/analytics/StatCard';
-import BarChart from '@/components/analytics/BarChart';
-import DonutChart from '@/components/analytics/DonutChart';
-import ActivityFeed from '@/components/analytics/ActivityFeed';
+import { RefreshCw } from 'lucide-react';
+import { compact, duration, hours, percent, shortDate } from '@/lib/format';
+import { useResource } from '@/lib/hooks';
+import { Insights, STATUS_LABEL } from '@/lib/types';
+import { BarChart } from '@/components/charts/BarChart';
+import { Meter, Stat, Ticker } from '@/components/charts/Figures';
+import { Button, ErrorNote, PageHeader, Skeleton } from '@/components/ui';
 
-interface AnalyticsData {
-  summary: {
-    totalTasks: number;
-    totalUsers: number;
-    completionRate: number;
-    activeTasks: number;
-  };
-  tasksByStatus: { status: string; count: number }[];
-  tasksByPriority: { priority: string; count: number }[];
-  tasksOverTime: { date: string; count: number }[];
-  recentActivity: any[];
+const FEATURES: Record<string, string> = {
+  ask: 'Ask codebase', review: 'PR review', planner: 'Planner', explain: 'Explain', debug: 'Debug', summary: 'Repo assessment',
+};
+const ORIGINS = { manual: 'Written by hand', planner: 'From the AI planner', review: 'From code review' };
+
+function Panel({ title, note, children, className = '' }: { title: string; note?: string; children: React.ReactNode; className?: string }) {
+  return (
+    <motion.section initial={{ opacity: 0, y: 14 }} whileInView={{ opacity: 1, y: 0 }} viewport={{ once: true }} className={`panel min-w-0 p-5 ${className}`}>
+      <h3 className="display text-lg">{title}</h3>
+      {note && <p className="mb-3 text-xs text-ink-3">{note}</p>}
+      <div className={note ? '' : 'mt-3'}>{children}</div>
+    </motion.section>
+  );
 }
 
-const statusColors: Record<string, string> = {
-  todo: '#9ca3af',
-  'in-progress': '#3b82f6',
-  review: '#f59e0b',
-  done: '#22c55e',
-};
-
-const priorityColors: Record<string, string> = {
-  low: '#86efac',
-  medium: '#fcd34d',
-  high: '#f87171',
-};
-
-export default function AnalyticsPage() {
-  const [data, setData] = useState<AnalyticsData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await analyticsAPI.getDashboard();
-        setData(response.data.data);
-      } catch {
-        setError('Failed to load analytics');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchData();
-  }, []);
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-gray-50 p-6">
-        <div className="max-w-7xl mx-auto">
-          <div className="h-8 bg-gray-200 rounded w-48 mb-8 animate-pulse" />
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="h-32 bg-gray-200 rounded-xl animate-pulse" />
-            ))}
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-            {[...Array(4)].map((_, i) => (
-              <div key={i} className="h-48 bg-gray-200 rounded-xl animate-pulse" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error || !data) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="text-center">
-          <p className="text-red-600 mb-2">{error}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="text-indigo-600 hover:underline text-sm"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  const statusChartData = data.tasksByStatus.map((s) => ({
-    label: s.status,
-    value: s.count,
-    color: statusColors[s.status] || '#6366f1',
-  }));
-
-  const priorityChartData = data.tasksByPriority.map((p) => ({
-    label: p.priority,
-    value: p.count,
-    color: priorityColors[p.priority] || '#6366f1',
-  }));
-
-  const timelineData = data.tasksOverTime.map((t) => ({
-    label: t.date,
-    value: t.count,
-    color: '#6366f1',
-  }));
+export default function InsightsPage() {
+  const { data, error, loading, reload } = useResource<Insights>('/insights');
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-7xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-3xl font-bold text-gray-900">Analytics</h1>
-          <p className="text-gray-600 mt-1">
-            Platform-wide productivity metrics
-          </p>
-        </motion.div>
+    <>
+      <PageHeader
+        eyebrow="Observability"
+        title="Insights"
+        actions={<Button size="sm" onClick={reload}><RefreshCw className="size-3.5" aria-hidden /> Refresh</Button>}
+      >
+        What your team shipped, and what the AI features cost in time, tokens and failures.
+      </PageHeader>
 
-        {/* Summary Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-          <StatCard
-            title="Total Tasks"
-            value={data.summary.totalTasks}
-            icon="📋"
-            color="bg-indigo-50"
-            delay={0}
-          />
-          <StatCard
-            title="Active Tasks"
-            value={data.summary.activeTasks}
-            subtitle="In Progress"
-            icon="⚡"
-            color="bg-blue-50"
-            delay={0.1}
-          />
-          <StatCard
-            title="Completion Rate"
-            value={`${data.summary.completionRate}%`}
-            subtitle="Tasks marked done"
-            icon="✅"
-            color="bg-green-50"
-            delay={0.2}
-          />
-          <StatCard
-            title="Total Users"
-            value={data.summary.totalUsers}
-            icon="👥"
-            color="bg-purple-50"
-            delay={0.3}
-          />
+      {error && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
+      {loading && (
+        <div role="status" aria-label="Loading insights" className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-28" />)}
+          <Skeleton className="h-72 sm:col-span-2 lg:col-span-4" />
         </div>
+      )}
 
-        {/* Charts Row */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-          <DonutChart
-            data={statusChartData}
-            title="Tasks by Status"
-          />
-          <DonutChart
-            data={priorityChartData}
-            title="Tasks by Priority"
-          />
-        </div>
+      {data && (
+        <div className="space-y-10">
+          <section aria-labelledby="ai-heading">
+            <h2 id="ai-heading" className="label mb-3 !text-signal-text">AI usage · last {data.days} days</h2>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Stat label="Requests" note={`Daily limit ${data.ai.dailyLimit}`} index={0}><Ticker value={data.ai.calls} /></Stat>
+              <Stat label="Tokens" note={`${compact(data.ai.inputTokens)} in · ${compact(data.ai.outputTokens)} out`} index={1}>
+                <Ticker value={data.ai.inputTokens + data.ai.outputTokens} format={compact} />
+              </Stat>
+              <Stat label="Median latency" note={`95th percentile ${duration(data.ai.p95Ms)}`} index={2}>{duration(data.ai.p50Ms)}</Stat>
+              <Stat label="Error rate" note="Failed model calls" index={3}>{data.ai.calls ? `${(data.ai.errorRate * 100).toFixed(1)}%` : '–'}</Stat>
+            </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <BarChart
-            data={timelineData}
-            title="Tasks Created — Last 7 Days"
-            height={180}
-          />
-          <ActivityFeed items={data.recentActivity} />
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <Panel title="Requests per day" note="UTC">
+                <BarChart title="Day" series={[{ name: 'Requests', color: 'var(--series-1)' }]} data={data.ai.daily.map((d) => ({ label: shortDate(d.date), values: [d.calls] }))} />
+              </Panel>
+              <Panel title="Tokens per day" note="Input and output combined">
+                <BarChart title="Day" series={[{ name: 'Tokens', color: 'var(--series-1)' }]} data={data.ai.daily.map((d) => ({ label: shortDate(d.date), values: [d.tokens] }))} />
+              </Panel>
+              <Panel title="By feature" className="lg:col-span-2">
+                {data.ai.byFeature.length === 0 ? (
+                  <p className="text-sm text-ink-3">No AI requests yet. Ask a question about a repository to see figures here.</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[30rem] text-left text-sm">
+                      <thead>
+                        <tr className="label border-b border-rule-strong">
+                          <th className="py-2 font-medium">Feature</th>
+                          <th className="py-2 text-right font-medium">Requests</th>
+                          <th className="py-2 text-right font-medium">Tokens</th>
+                          <th className="py-2 text-right font-medium">Average time</th>
+                          <th className="py-2 text-right font-medium">Failures</th>
+                        </tr>
+                      </thead>
+                      <tbody className="font-mono text-xs">
+                        {data.ai.byFeature.map((row) => (
+                          <tr key={row.feature} className="border-b border-rule">
+                            <td className="py-2.5 font-sans text-sm">{FEATURES[row.feature] ?? row.feature}</td>
+                            <td className="py-2.5 text-right">{row.calls}</td>
+                            <td className="py-2.5 text-right">{row.tokens.toLocaleString('en')}</td>
+                            <td className="py-2.5 text-right">{duration(row.averageMs)}</td>
+                            <td className={`py-2.5 text-right ${row.failures ? 'text-bad' : ''}`}>{row.failures}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Panel>
+            </div>
+          </section>
+
+          <section aria-labelledby="delivery-heading">
+            <h2 id="delivery-heading" className="label mb-3 !text-signal-text">Delivery · all your boards</h2>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              <Stat label="Tasks" index={0}><Ticker value={data.tasks.total} /></Stat>
+              <Stat label="Completed" index={1}>{percent(data.tasks.completionRate)}</Stat>
+              <Stat label="Median cycle time" note="Created to done" index={2}>{hours(data.tasks.medianCycleHours)}</Stat>
+              <Stat label="Reviews run" index={3}><Ticker value={data.workspace.reviews} /></Stat>
+            </div>
+
+            <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+              <Panel title="Created and completed" note="Tasks per day, UTC" className="lg:col-span-3">
+                <BarChart
+                  title="Day"
+                  height={220}
+                  series={[{ name: 'Created', color: 'var(--series-1)' }, { name: 'Completed', color: 'var(--series-2)' }]}
+                  data={data.tasks.daily.map((d) => ({ label: shortDate(d.date), values: [d.created, d.completed] }))}
+                />
+              </Panel>
+              <Panel title="By status">
+                <div className="space-y-3.5">
+                  {data.tasks.byStatus.map((row, i) => <Meter key={row.key} label={STATUS_LABEL[row.key]} value={row.count} max={data.tasks.total} display={`${row.count}`} delay={i * 0.08} />)}
+                </div>
+              </Panel>
+              <Panel title="By priority">
+                <div className="space-y-3.5">
+                  {[...data.tasks.byPriority].reverse().map((row, i) => <Meter key={row.key} label={row.key} value={row.count} max={data.tasks.total} display={`${row.count}`} delay={i * 0.08} />)}
+                </div>
+              </Panel>
+              <Panel title="Where tasks come from">
+                <div className="space-y-3.5">
+                  {data.tasks.byOrigin.map((row, i) => <Meter key={row.key} label={ORIGINS[row.key]} value={row.count} max={data.tasks.total} display={`${row.count}`} delay={i * 0.08} />)}
+                </div>
+              </Panel>
+            </div>
+          </section>
         </div>
-      </div>
-    </div>
+      )}
+    </>
   );
 }

@@ -1,131 +1,117 @@
-# ⚡ DevPlatform — AI-Powered Developer Productivity Platform
+# DevPlatform
 
-DevPlatform is a next-generation workspace that unites artificial intelligence, real-time team collaboration, repository analytics, and productivity tracking under a single, unified interface. 
+**Ask a codebase a question and get an answer cited to the line.** DevPlatform indexes a public GitHub
+repository, answers questions about it, reviews pull requests with AI, and turns the results into work on a
+real-time team board.
 
-With a modern dark aesthetic, high-fidelity metrics, and real-time synchronizations, DevPlatform accelerates delivery velocity and simplifies project coordination for modern engineering teams.
+![Asking a question about a repository, with the cited source code beside the answer](docs/screenshots/ask.png)
 
----
+## What it does
 
-## 🚀 Key Features
+| Feature | How it works |
+| --- | --- |
+| **Ask codebase** | Retrieval-augmented answers over a repository. Streams as it is written. Each citation opens the exact lines, linked to the indexed commit. A "retrieval trace" shows why each source was chosen. |
+| **PR review** | Takes a pull request link or a diff and returns structured findings ranked by severity, drawn on the diff. Findings that point at a line the diff does not contain are discarded. |
+| **AI planner** | Turns a goal into tasks with acceptance criteria and estimates, grounded in an indexed repository. Only retrieved file paths are kept. |
+| **Board** | Drag with mouse, touch or keyboard. Live updates, presence, invite links and membership-based access. |
+| **Repo health** | A transparent score out of 100 from GitHub data, commit activity, languages and an optional AI assessment. |
+| **Explain and debug** | Streamed explanations and fixes for pasted code. |
+| **Insights** | Requests, tokens, median and 95th percentile latency, error rate, and delivery metrics. |
 
-*   **🔍 Repository Health Analyzer**: Connect Git repositories to automatically audit build complexity, dependency security, tech stacks, and general repo health scores.
-*   **🤖 AI Code Explainer & Fixer**: Powered by Google Gemini AI. Analyze complex code blocks, decipher legacy systems, inspect memory overhead, and apply auto-fixes for syntax bugs.
-*   **📋 Real-Time Kanban Board**: Coordinate task statuses with a drag-and-drop web socket-synchronized board. Assign owners, set priority levels, and trigger live updates.
-*   **📊 Productivity Analytics**: Track weekly code velocity, pull request cycles, commit rates, and workload curves via dynamic graphs and insights.
+A one-click demo account (with sample data, deleted after 24 hours) lets visitors try it without signing up.
 
----
+## Retrieval quality
 
-## 🛠️ Technology Stack
+Measured with `npm run eval` on this project's own backend (54 files, 96 chunks) using 50 labelled queries:
+30 plain-language questions and 20 exact-name lookups. Model: `gemini-embedding-001`, 768 dimensions.
 
-### Frontend
-*   **Core**: React 19, Next.js 16 (Turbopack)
-*   **Styling**: Tailwind CSS v4, Framer Motion (for animations and scroll reveals)
-*   **State Management**: Zustand
-*   **Communication**: Axios, Socket.io-Client
+| Strategy | Hit@1 | Hit@5 | MRR@5 |
+| --- | --- | --- | --- |
+| Keyword only (BM25) | 68.0% | 96.0% | 0.782 |
+| Vector only | 86.0% | 98.0% | 0.909 |
+| Equal-weight hybrid (RRF) | 84.0% | 98.0% | 0.902 |
+| **What the app does** (route by query shape) | **86.0%** | **98.0%** | **0.917** |
 
-### Backend
-*   **Runtime/Framework**: Node.js, Express.js 5 (TypeScript)
-*   **Database**: MongoDB (via Mongoose)
-*   **Caching & Queue**: Redis (via ioredis) & BullMQ (for background AI processing)
-*   **AI Integration**: Google Generative AI SDK (Gemini API)
-*   **Security & Log**: Helmet, CORS, JWT, bcryptjs, Winston Logger
+Equal-weight fusion did **not** beat vector search on plain-language questions (83.3% against 86.7% Hit@1),
+so the app orders those by vector similarity and fuses only short identifier lookups.
 
----
+Limits of this measurement: the corpus is small, the author of the code also wrote the questions, and the
+routing rule was chosen on the same set it is reported on. Treat the figures as directional.
 
-## 📂 Project Structure
+## Architecture
 
-This project is managed as an NPM monorepo workspace:
-
+```mermaid
+flowchart LR
+  B[Browser<br/>Next.js and React] -->|auth, same origin| N[Next.js rewrite]
+  N --> A
+  B -->|REST and SSE with bearer token| A[Express API]
+  B <-->|Socket.IO| A
+  A --> M[(MongoDB)]
+  A --> R[(Redis<br/>cache, limits, BullMQ)]
+  R --> W[Index worker]
+  W --> M
+  A --> G[GitHub API]
+  W --> G
+  A --> L[Gemini API]
+  W --> L
 ```
-devplatform/
-├── apps/
-│   ├── frontend/             # Next.js (React 19) App Router web app
-│   └── backend/              # Node/Express TypeScript server & queue workers
-├── package.json              # Root configurations and workspace scripts
-└── README.md                 # Main workspace documentation
-```
 
----
+**Indexing:** fetch the file tree at one commit → filter and prioritise files → split at code boundaries with
+line numbers → embed (paced to the rate limit, reusing vectors for unchanged code) → store.
 
-## ⚙️ Setup & Installation
+**Answering:** embed the query → rank chunks → send the top eight as numbered sources → stream the answer →
+turn `[n]` into links to those sources.
 
-### Prerequisites
-*   [Node.js](https://nodejs.org/) (v20 or higher recommended)
-*   [MongoDB](https://www.mongodb.com/) (Local or Atlas instance)
-*   [Redis](https://redis.io/) (Used for caching and BullMQ jobs)
+## Engineering notes
 
----
+- **Sessions:** 15-minute access tokens held in memory; a `HttpOnly`, `SameSite=Lax` refresh cookie, first-party
+  through a Next.js rewrite; logout revokes every refresh token.
+- **Authorisation:** every board, task, index and review query is scoped to the signed-in user. Strangers get `404`.
+- **Input:** strict Zod schemas; unknown fields are rejected.
+- **Abuse:** rate limits, daily AI quotas, a shared ceiling for demo accounts, an exact CORS allow-list.
+  Private repositories are refused even though the server's token might read them.
+- **Prompt injection:** repository text and diffs are delimited and declared untrusted; model output never
+  triggers an action without a person confirming it; Markdown is rendered without raw HTML or images.
+- **Failure:** model fallback chain with timeouts; keyword search if embeddings fail; partial indexes resume;
+  a dead Redis fails fast (and development falls back to memory).
 
-### 1. Clone & Install Dependencies
+## Run it locally
 
-From the workspace root directory:
+You need Node 22 or newer and MongoDB. Redis is optional in development.
 
 ```bash
-# Install dependencies for both frontend and backend
 npm install
+cp apps/backend/.env.example apps/backend/.env      # fill in the secrets and GEMINI_API_KEY
+cp apps/frontend/.env.example apps/frontend/.env
+
+npm run dev:backend     # http://localhost:5000
+npm run dev:frontend    # http://localhost:3000   (second terminal)
 ```
 
----
+With Docker instead: put `GEMINI_API_KEY` in a root `.env`, then `docker compose up --build`.
 
-### 2. Configure Environment Variables
+| Command | Purpose |
+| --- | --- |
+| `npm run lint` | Type-check both apps and run ESLint |
+| `npm test` | Unit, API and socket tests (needs MongoDB; uses `*_test` databases and drops them) |
+| `npm run build` | Production builds |
+| `npm run eval` | Retrieval evaluation (needs `GEMINI_API_KEY`) |
 
-#### Backend (`apps/backend/.env`)
-Create a `.env` file inside `apps/backend/` and configure the following parameters:
+Set `TEST_REDIS_URL` to also run the Redis queue test.
 
-```env
-PORT=5000
-NODE_ENV=development
-CLIENT_URL=http://localhost:3000
+## Deploy
 
-# Databases
-MONGODB_URI=mongodb://127.0.0.1:27017/devplatform
-DB_NAME=devplatform
+1. **MongoDB Atlas:** create a cluster and a database user, allow network access, copy the connection string.
+2. **Render:** New → Blueprint → this repository. [render.yaml](render.yaml) creates the API and its queue.
+   Enter `MONGODB_URI`, `GEMINI_API_KEY`, `GITHUB_TOKEN` and `CLIENT_URL` when asked.
+3. **Vercel:** import the repository with root directory `apps/frontend`, and set
+   `NEXT_PUBLIC_API_URL` to the Render URL.
+4. Set `CLIENT_URL` on Render to the exact Vercel production URL, then redeploy.
 
-# Redis Configurations
-REDIS_HOST=127.0.0.1
-REDIS_PORT=6379
-REDIS_PASSWORD=
+## Known limitations
 
-# Authentication Secrets
-JWT_ACCESS_SECRET=your_jwt_access_secret_key
-JWT_REFRESH_SECRET=your_jwt_refresh_secret_key
-JWT_ACCESS_EXPIRE=15m
-JWT_REFRESH_EXPIRE=7d
-
-# Third-Party API Integrations
-GEMINI_API_KEY=your_google_gemini_api_key
-GITHUB_TOKEN=your_github_personal_access_token
-```
-
-#### Frontend (`apps/frontend/.env`)
-Create a `.env` file inside `apps/frontend/` and configure the following parameters:
-
-```env
-NEXT_PUBLIC_API_URL=http://localhost:5000
-```
-
----
-
-### 3. Running the Project Locally
-
-You can run both the frontend and backend applications from the root folder using workspace scripts:
-
-```bash
-# Run the Express.js Backend Server
-npm run dev:backend
-
-# Run the Next.js Frontend Server
-npm run dev:frontend
-```
-
-Once running:
-*   Frontend: [http://localhost:3000](http://localhost:3000)
-*   Backend API: [http://localhost:5000](http://localhost:5000)
-*   Backend Health Endpoint: [http://localhost:5000/health](http://localhost:5000/health)
-
----
-
-## 🧑‍💻 Development Workflows
-
-*   **Production Build**: To compile static assets and prepare production versions, run `npm run build` in the respective workspaces.
-*   **Linting**: Verify TypeScript definitions using `npm run lint`.
+- Vector search runs in the API process. Beyond roughly ten thousand chunks it should move to a vector index.
+- Only public repositories, capped at 150 files and 400 chunks per index.
+- Gemini's free tier limits embeddings to 100 per minute, so large repositories take a few minutes.
+- Socket.IO presence assumes a single API instance; scaling out needs the Redis adapter.
+- Refresh tokens are revocable but not individually tracked: logging out signs out every device.

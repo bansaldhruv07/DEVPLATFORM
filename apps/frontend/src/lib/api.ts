@@ -1,138 +1,105 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
-import { useAuthStore } from '@/store/useAppStore';
+import { useAuth } from '@/store/auth';
+import type { User } from './types';
 
-const rawApiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000';
-const API_URL = rawApiUrl.replace(/\/+$/, '');
+export const API_ORIGIN = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000').replace(
+  /\/+$/,
+  ''
+);
 
-// Create axios instance
-export const api = axios.create({
-  baseURL: `${API_URL}/api/v1`,
-  headers: {
-    'Content-Type': 'application/json',
+/** Auth calls use this site's own origin, which Next.js forwards to the API. */
+const authClient = axios.create({ baseURL: '/api/v1/auth' });
+
+interface Session {
+  user: User;
+  accessToken: string;
+}
+
+const startSession = async (path: string, body?: unknown) => {
+  const { data } = await authClient.post<{ data: Session }>(path, body);
+  useAuth.getState().signIn(data.data.user, data.data.accessToken);
+};
+
+export const auth = {
+  login: (body: { email: string; password: string }) => startSession('/login', body),
+  register: (body: { name: string; email: string; password: string }) =>
+    startSession('/register', body),
+  demo: () => startSession('/demo'),
+  /** Ends the session, then reloads so that nothing stays in memory. */
+  logout: async () => {
+    await authClient.post('/logout');
+    // A full load, not a client-side navigation, is the point here.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    window.location.assign('/');
   },
-  withCredentials: true, // CRITICAL: Send cookies (refresh token)
+};
+
+let refreshing: Promise<string | null> | null = null;
+
+/**
+ * Trade the refresh cookie for a new access token. Simultaneous callers share one
+ * request. Resolves to null when there is no valid session.
+ */
+export const refreshSession = (): Promise<string | null> => {
+  refreshing ??= authClient
+    .post<{ data: Session }>('/refresh')
+    .then(({ data, status }) => {
+      // 204: there is no session to restore.
+      if (status === 204) {
+        useAuth.getState().signOut();
+        return null;
+      }
+      useAuth.getState().signIn(data.data.user, data.data.accessToken);
+      return data.data.accessToken;
+    })
+    .catch((error: AxiosError) => {
+      // Only a definite "no" ends the session; a network blip should not.
+      if (error.response?.status === 401 || useAuth.getState().status === 'loading') {
+        useAuth.getState().signOut();
+      }
+      return null;
+    })
+    .finally(() => {
+      refreshing = null;
+    });
+
+  return refreshing;
+};
+
+export const api = axios.create({ baseURL: `${API_ORIGIN}/api/v1` });
+
+type Retriable = InternalAxiosRequestConfig & { retried?: boolean };
+
+let socketId: string | undefined;
+/** The server skips this socket when broadcasting changes we made ourselves. */
+export const setSocketId = (id: string | undefined) => (socketId = id);
+
+api.interceptors.request.use((config) => {
+  const token = useAuth.getState().accessToken;
+  if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (socketId) config.headers['x-socket-id'] = socketId;
+  return config;
 });
 
-// Track if we're currently refreshing
-let isRefreshing = false;
-let failedQueue: Array<{
-  resolve: (value?: any) => void;
-  reject: (reason?: any) => void;
-}> = [];
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  const request = error.config as Retriable | undefined;
+  if (error.response?.status !== 401 || !request || request.retried) throw error;
 
-const processQueue = (error: any = null) => {
-  failedQueue.forEach((prom) => {
-    if (error) {
-      prom.reject(error);
-    } else {
-      prom.resolve();
-    }
-  });
-  failedQueue = [];
-};
+  request.retried = true;
+  if (!(await refreshSession())) throw error;
+  return api(request);
+});
 
-// Request interceptor - attach access token
-api.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
-    const token = useAuthStore.getState().accessToken;
-    
-    if (token && config.headers) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-    
-    return config;
-  },
-  (error) => Promise.reject(error)
-);
-
-// Response interceptor - handle token refresh
-api.interceptors.response.use(
-  (response) => response,
-  async (error: AxiosError) => {
-    const originalRequest = error.config as InternalAxiosRequestConfig & {
-      _retry?: boolean;
-    };
-
-    // If error is 401 and we haven't retried yet
-    if (error.response?.status === 401 && !originalRequest._retry) {
-      if (isRefreshing) {
-        // Another request is already refreshing - queue this one
-        return new Promise((resolve, reject) => {
-          failedQueue.push({ resolve, reject });
-        })
-          .then(() => api(originalRequest))
-          .catch((err) => Promise.reject(err));
-      }
-
-      originalRequest._retry = true;
-      isRefreshing = true;
-
-      try {
-        // Try to refresh token
-        const response = await axios.post(
-          `${API_URL}/api/v1/auth/refresh`,
-          {},
-          { withCredentials: true }
-        );
-
-        const { accessToken } = response.data.data;
-        
-        // Update token in store
-        useAuthStore.getState().setAccessToken(accessToken);
-
-        // Update Authorization header
-        if (originalRequest.headers) {
-          originalRequest.headers.Authorization = `Bearer ${accessToken}`;
-        }
-
-        // Process queued requests
-        processQueue(null);
-        
-        // Retry original request
-        return api(originalRequest);
-      } catch (refreshError) {
-        // Refresh failed - logout user
-        processQueue(refreshError);
-        useAuthStore.getState().logout();
-        
-        return Promise.reject(refreshError);
-      } finally {
-        isRefreshing = false;
-      }
-    }
-
-    return Promise.reject(error);
+/** Turn any thrown value into a sentence a person can act on. */
+export const errorMessage = (error: unknown): string => {
+  if (axios.isAxiosError(error)) {
+    if (!error.response) return 'Cannot reach the server. Check that the API is running.';
+    return (error.response.data as { message?: string })?.message ?? 'The request failed.';
   }
-);
-
-// API methods
-export const authAPI = {
-  register: (data: { email: string; password: string; name: string }) =>
-    api.post('/auth/register', data),
-  
-  login: (data: { email: string; password: string }) =>
-    api.post('/auth/login', data),
-  
-  logout: () => api.post('/auth/logout'),
-  
-  getMe: () => api.get('/users/me'),
+  return error instanceof Error ? error.message : 'Something went wrong.';
 };
 
-export const repoAPI = {
-  analyze: (repoUrl: string) =>
-    api.post('/repos/analyze', { repoUrl }),
-
-  explainCode: (code: string, language?: string) =>
-    api.post('/repos/explain', { code, language }),
-
-  debugCode: (code: string, error: string, language?: string) =>
-    api.post('/repos/debug', { code, error, language }),
-
-  // NEW: Poll job status
-  getJobStatus: (jobId: string) =>
-    api.get(`/repos/job/${jobId}`),
-};
-
-export const analyticsAPI = {
-  getDashboard: () => api.get('/analytics/dashboard'),
-};
+/** GET a resource and unwrap the response envelope. */
+export const get = async <T>(url: string) => (await api.get<{ data: T }>(url)).data.data;
+export const post = async <T>(url: string, body?: unknown) =>
+  (await api.post<{ data: T }>(url, body)).data.data;

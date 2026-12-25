@@ -1,116 +1,105 @@
-import express, { Request, Response } from 'express';
-import { createServer } from 'http';
-import dotenv from 'dotenv';
-
-dotenv.config(); //always creates an issue...always config first before loading anything
-
-import helmet from 'helmet';
-import cors from 'cors';
-import cookieParser from 'cookie-parser';
-import Database from './config/database';
-import RedisClient from './config/redis';
+import 'dotenv/config'; // Must be first: later imports read process.env when they load.
+import { createServer } from 'node:http';
+import mongoose from 'mongoose';
+import { GeminiProvider, UnconfiguredProvider } from './ai/gemini';
+import { AiGateway } from './ai/usage';
+import { createApp } from './app';
+import { connectDatabase } from './config/database';
+import { allowedOrigins, loadEnv } from './config/env';
 import logger from './config/logger';
-import { requestLogger, errorLogger } from './middleware/requestLogger';
-import { initializeSocket } from './socket/socketServer';
-import analyticsRoutes from './routes/analyticsRoutes';
+import { connectRedis, hasRedis, queueConnection } from './config/redis';
+import { RepoIndex } from './models/RepoIndex';
+import { createBullQueue, createInlineQueue } from './queue/indexQueue';
+import { runIndex } from './rag/indexer';
+import { RetrieverStore } from './rag/store';
+import { Realtime, silentRealtime } from './realtime/events';
+import { createSocketServer } from './realtime/socket';
+import { MemoryCache, RedisCache } from './services/cache';
+import { GitHubClient } from './services/github';
+import { createTokens } from './services/tokens';
 
-// Import queues (initializes workers)
-import './queues/aiQueue';
+const main = async () => {
+  const env = loadEnv();
+  await connectDatabase(env.MONGODB_URI, env.DB_NAME);
 
-// Routes
-import authRoutes from './routes/authRoutes';
-import userRoutes from './routes/userRoutes';
-import repoRoutes from './routes/repoRoutes';
-import taskRoutes from './routes/taskRoutes';
-
-const app = express();
-const httpServer = createServer(app);
-const PORT = process.env.PORT || 5000;
-
-// Middleware
-app.use(helmet());
-app.use(cors({
-  origin: (origin, callback) => {
-    if (!origin) return callback(null, true);
-
-    if (
-      origin.includes('vercel.app') ||
-      origin === process.env.CLIENT_URL ||
-      origin === 'http://localhost:3000'
-    ) {
-      return callback(null, true);
+  const redis = hasRedis(env) ? await connectRedis(env) : null;
+  if (!redis) {
+    if (hasRedis(env) && env.NODE_ENV === 'production') {
+      throw new Error('Redis is configured but cannot be reached');
     }
-
-    callback(new Error(`CORS blocked: ${origin}`));
-  },
-  credentials: true,
-}));
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(cookieParser());
-app.use(requestLogger); // Log all requests
-
-// Health check — now includes Redis status
-app.get('/health', (req: Request, res: Response) => {
-  const dbStatus = Database.getConnectionStatus();
-  const redisStatus = RedisClient.getStatus();
-
-  res.status(200).json({
-    status: 'ok',
-    database: dbStatus ? 'connected' : 'disconnected',
-    redis: redisStatus ? 'connected' : 'disconnected',
-    timestamp: new Date().toISOString(),
-  });
-});
-
-// API Routes
-app.use('/api/v1/auth', authRoutes);
-app.use('/api/v1/users', userRoutes);
-app.use('/api/v1/repos', repoRoutes);
-app.use('/api/v1/tasks', taskRoutes);
-app.use('/api/v1/analytics', analyticsRoutes);
-
-// Error logger (must be AFTER routes)
-app.use(errorLogger);
-
-// 404
-app.use((req: Request, res: Response) => {
-  res.status(404).json({ success: false, message: 'Route not found' });
-});
-
-// Start server
-const startServer = async () => {
-  try {
-    await Database.connect();
-
-    // Initialize Redis
-    RedisClient.getInstance();
-
-    // Initialize Socket.io
-    const io = initializeSocket(httpServer);
-    app.set('io', io);
-
-    httpServer.listen(PORT, () => {
-      logger.info(`🚀 Server running on port ${PORT}`, {
-        environment: process.env.NODE_ENV,
-        port: PORT,
-      });
-    });
-  } catch (error) {
-    logger.error('Failed to start server', { error });
-    process.exit(1);
+    logger.warn(
+      `Redis is ${hasRedis(env) ? 'unreachable' : 'not configured'}: using an in-memory cache and job queue`
+    );
   }
+  const cache = redis ? new RedisCache(redis) : new MemoryCache();
+
+  const provider = env.GEMINI_API_KEY
+    ? new GeminiProvider({
+        apiKey: env.GEMINI_API_KEY,
+        models: env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean),
+        embedModel: env.GEMINI_EMBED_MODEL,
+      })
+    : new UnconfiguredProvider();
+
+  const github = new GitHubClient(env.GITHUB_TOKEN);
+  const ai = new AiGateway(provider, cache, env);
+  const tokens = createTokens(env);
+
+  // The socket server needs the HTTP server, which needs the app, so wire it up late.
+  let live: Realtime = silentRealtime;
+  const realtime: Realtime = {
+    toBoard: (...args) => live.toBoard(...args),
+    toUser: (...args) => live.toUser(...args),
+  };
+
+  const run = (indexId: string) => runIndex(indexId, { env, github, ai, realtime });
+  const jobsRedis = redis ? queueConnection(redis) : null;
+  let queue;
+  if (jobsRedis) {
+    queue = createBullQueue(jobsRedis, run, mongoose.connection.name);
+  } else {
+    queue = createInlineQueue(run);
+    // In-memory jobs do not survive a restart; say so instead of showing them as stuck.
+    await RepoIndex.updateMany(
+      { status: { $in: ['queued', 'fetching', 'embedding'] } },
+      { status: 'failed', error: 'Interrupted by a server restart. Index it again.' }
+    );
+  }
+
+  const app = createApp({
+    env,
+    cache,
+    tokens,
+    github,
+    ai,
+    realtime,
+    queue,
+    retrievers: new RetrieverStore(),
+  });
+
+  const server = createServer(app);
+  const sockets = createSocketServer(server, allowedOrigins(env), tokens);
+  live = sockets.realtime;
+
+  server.listen(env.PORT, () => logger.info(`API listening on port ${env.PORT}`));
+
+  const shutdown = async (signal: string) => {
+    logger.info(`${signal} received, shutting down`);
+    // Do not hang forever on a long stream or job.
+    setTimeout(() => process.exit(1), 10_000).unref();
+    await new Promise((resolve) => sockets.io.close(resolve));
+    await queue.close();
+    await jobsRedis?.quit();
+    await redis?.quit();
+    await mongoose.disconnect();
+    process.exit(0);
+  };
+
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
+  process.once('SIGINT', () => void shutdown('SIGINT'));
 };
 
-// Graceful shutdown
-const gracefulShutdown = async (signal: string) => {
-  logger.info(`${signal} received — shutting down gracefully`);
-  await Database.disconnect();
-  await RedisClient.disconnect();
-  process.exit(0);
-};
-
-process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
-process.on('SIGINT', () => gracefulShutdown('SIGINT'));
-
-startServer();
+main().catch((error: Error) => {
+  logger.error('Failed to start', { error: error.message });
+  process.exit(1);
+});

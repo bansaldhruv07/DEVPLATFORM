@@ -1,0 +1,70 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import cookieParser from 'cookie-parser';
+import { allowedOrigins } from './config/env';
+import { isDatabaseConnected } from './config/database';
+import type { Deps } from './deps';
+import { errorHandler } from './middleware/errorHandler';
+import { requestLogger } from './middleware/requestLogger';
+import { assistRoutes } from './routes/assist';
+import { authRoutes } from './routes/auth';
+import { boardRoutes } from './routes/boards';
+import { indexRoutes } from './routes/indexes';
+import { insightRoutes } from './routes/insights';
+import { repoRoutes } from './routes/repos';
+import { reviewRoutes } from './routes/reviews';
+
+export const createApp = (deps: Deps) => {
+  const app = express();
+  app.set('trust proxy', deps.env.TRUST_PROXY);
+
+  app.use(helmet());
+  // An exact allow-list. Other origins get no CORS headers, so browsers block them.
+  app.use(
+    cors({
+      origin: allowedOrigins(deps.env),
+      credentials: true,
+      exposedHeaders: ['X-Request-Id'],
+    })
+  );
+  app.use(requestLogger);
+  app.use(express.json({ limit: '300kb' }));
+  app.use(cookieParser());
+
+  app.get('/health', (_req, res) => {
+    const database = isDatabaseConnected();
+    // A failing status code lets the hosting platform notice and restart the service.
+    res.status(database ? 200 : 503).json({
+      status: database ? 'ok' : 'degraded',
+      database: database ? 'connected' : 'disconnected',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  const api = express.Router();
+  api.use('/auth', authRoutes(deps));
+  api.use('/indexes', indexRoutes(deps));
+  api.use('/reviews', reviewRoutes(deps));
+  api.use('/repos', repoRoutes(deps));
+  // These routers define their own full paths and authenticate per request.
+  api.use(scoped(['/boards', '/tasks'], boardRoutes(deps)));
+  api.use(scoped(['/code', '/planner'], assistRoutes(deps)));
+  api.use(insightRoutes(deps));
+  app.use('/api/v1', api);
+
+  app.use((_req, res) => {
+    res.status(404).json({ success: false, message: 'Route not found' });
+  });
+  app.use(errorHandler);
+
+  return app;
+};
+
+/** Only enter a router for its own paths, so its middleware does not affect others. */
+const scoped =
+  (prefixes: string[], router: express.Router): express.RequestHandler =>
+  (req, res, next) =>
+    prefixes.some((prefix) => req.path === prefix || req.path.startsWith(`${prefix}/`))
+      ? router(req, res, next)
+      : next();

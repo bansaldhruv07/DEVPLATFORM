@@ -1,57 +1,65 @@
-import Redis from 'ioredis';
+import Redis, { RedisOptions } from 'ioredis';
+import type { Env } from './env';
+import logger from './logger';
 
-class RedisClient {
-  private static instance: Redis;
-  private static isConnected = false;
+const CONNECT_TIMEOUT_MS = 8000;
 
-  public static getInstance(): Redis {
-    if (!RedisClient.instance) {
-      const redisUrl = process.env.REDIS_URL;
+export const hasRedis = (env: Env): boolean =>
+  !env.DISABLE_REDIS && Boolean(env.REDIS_URL || env.REDIS_HOST);
 
-      RedisClient.instance = redisUrl
-        ? new Redis(redisUrl, { maxRetriesPerRequest: null })
-        : new Redis({
-            host: process.env.REDIS_HOST || 'localhost',
-            port: parseInt(process.env.REDIS_PORT || '6379'),
-            password: process.env.REDIS_PASSWORD || undefined,
-            maxRetriesPerRequest: null, // Required by BullMQ
-            retryStrategy: (times) => {
-              if (times > 5) {
-                console.error('❌ Redis: Max retries reached');
-                return null; // Stop retrying
-              }
-              return Math.min(times * 200, 2000); // Exponential backoff
-            },
-          });
+const watch = (client: Redis) => {
+  let reported = false;
+  // A lost connection is retried constantly; report it once, not on every attempt.
+  client.on('error', (error) => {
+    if (!reported) logger.error('Redis error', { error: error.message });
+    reported = true;
+  });
+  client.on('ready', () => {
+    reported = false;
+  });
+  return client;
+};
 
-      RedisClient.instance.on('connect', () => {
-        RedisClient.isConnected = true;
-        console.log('✅ Redis connected');
-      });
+/**
+ * Connect for request-time work (cache and counters), or return null if the server
+ * cannot be reached. Commands fail quickly, so an outage never hangs a request.
+ */
+export const connectRedis = async (env: Env): Promise<Redis | null> => {
+  const options: RedisOptions = {
+    lazyConnect: true,
+    connectTimeout: CONNECT_TIMEOUT_MS,
+    commandTimeout: 2000,
+    maxRetriesPerRequest: 1,
+  };
+  const client = watch(
+    env.REDIS_URL
+      ? new Redis(env.REDIS_URL, options)
+      : new Redis({
+          ...options,
+          host: env.REDIS_HOST,
+          port: env.REDIS_PORT,
+          password: env.REDIS_PASSWORD,
+        })
+  );
 
-      RedisClient.instance.on('error', (err) => {
-        RedisClient.isConnected = false;
-        console.error('❌ Redis error:', err.message);
-      });
-
-      RedisClient.instance.on('reconnecting', () => {
-        console.warn('⚠️ Redis reconnecting...');
-      });
-    }
-
-    return RedisClient.instance;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      client.connect().then(() => client.ping()),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Timed out')), CONNECT_TIMEOUT_MS);
+      }),
+    ]);
+    logger.info('Redis connected');
+    return client;
+  } catch {
+    client.disconnect();
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
+};
 
-  public static getStatus(): boolean {
-    return RedisClient.isConnected;
-  }
-
-  public static async disconnect(): Promise<void> {
-    if (RedisClient.instance) {
-      await RedisClient.instance.quit();
-      console.log('🔌 Redis disconnected');
-    }
-  }
-}
-
-export default RedisClient;
+/** A second connection for the job queue, whose blocking commands must wait indefinitely. */
+export const queueConnection = (client: Redis): Redis =>
+  watch(client.duplicate({ lazyConnect: false, commandTimeout: undefined, maxRetriesPerRequest: null }));

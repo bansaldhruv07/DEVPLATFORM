@@ -1,287 +1,168 @@
 'use client';
 
-import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { repoAPI } from '@/lib/api';
-import ReactMarkdown from 'react-markdown';
+import { useRef, useState } from 'react';
+import { Bug, Code2, Square } from 'lucide-react';
+import { duration } from '@/lib/format';
+import { useStream } from '@/lib/stream';
+import type { AiRun } from '@/lib/types';
+import { Button, EmptyState, ErrorNote, Field, PageHeader, Segmented, inputClass } from '@/components/ui';
+import { CopyButton, Markdown } from '@/components/ui/Code';
 
-const LANGUAGES = [
-  'javascript', 'typescript', 'python', 'java',
-  'c++', 'go', 'rust', 'php', 'ruby', 'swift',
-];
+const LANGUAGES = ['typescript', 'javascript', 'python', 'java', 'c++', 'go', 'rust', 'php', 'ruby', 'swift', 'sql'];
 
-export default function CodeExplainerPage() {
-  const [code, setCode] = useState('');
-  const [language, setLanguage] = useState('typescript');
-  const [explanation, setExplanation] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [mode, setMode] = useState<'explain' | 'debug'>('explain');
-  const [errorMsg, setErrorMsg] = useState('');
-
-const handleSubmit = async () => {
-  if (!code.trim()) {
-    setError('Please enter some code');
-    return;
-  }
-
-  if (mode === 'debug' && !errorMsg.trim()) {
-    setError('Please enter the error message');
-    return;
-  }
-
-  setError('');
-  setIsLoading(true);
-  setExplanation('');
-
-  try {
-    if (mode === 'debug') {
-      // Debug is synchronous
-      const response = await repoAPI.debugCode(code, errorMsg, language);
-      setExplanation(response.data.data.solution);
-      setIsLoading(false);
-    } else {
-      // Code explanation is async — poll for result
-      const response = await repoAPI.explainCode(code, language);
-      const { jobId } = response.data.data;
-
-      // Poll every 2 seconds until complete
-      const pollInterval = setInterval(async () => {
-        try {
-          const statusResponse = await repoAPI.getJobStatus(jobId);
-          const { status, result, error: jobError } = statusResponse.data.data;
-
-          if (status === 'completed') {
-            clearInterval(pollInterval);
-            setExplanation(result || '');
-            setIsLoading(false);
-          } else if (status === 'failed') {
-            clearInterval(pollInterval);
-            setError(jobError || 'AI processing failed');
-            setIsLoading(false);
-          }
-          // status === 'pending' or 'processing' — keep polling
-        } catch {
-          clearInterval(pollInterval);
-          setError('Failed to check job status');
-          setIsLoading(false);
-        }
-      }, 2000);
-
-      // Safety timeout after 60 seconds
-      setTimeout(() => {
-        clearInterval(pollInterval);
-        if (isLoading) {
-          setError('Request timed out. Please try again.');
-          setIsLoading(false);
-        }
-      }, 60000);
-    }
-  } catch (err: any) {
-    setError(err.response?.data?.message || 'Request failed');
-    setIsLoading(false);
-  }
-};
-
-  const exampleCode = `function debounce(fn, delay) {
+const EXAMPLES = {
+  explain: {
+    code: `function debounce(fn, delay) {
   let timer;
-  return function(...args) {
+  return function (...args) {
     clearTimeout(timer);
     timer = setTimeout(() => fn.apply(this, args), delay);
   };
-}`;
+}`,
+    error: '',
+  },
+  debug: {
+    code: `const users = [{ name: 'Ada' }, { name: 'Linus' }];
+
+for (let i = 0; i <= users.length; i++) {
+  console.log(users[i].name.toUpperCase());
+}`,
+    error: "TypeError: Cannot read properties of undefined (reading 'name')",
+  },
+};
+
+export default function ExplainPage() {
+  const [mode, setMode] = useState<'explain' | 'debug'>('explain');
+  const [language, setLanguage] = useState('typescript');
+  const [code, setCode] = useState('');
+  const [failure, setFailure] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [run, setRun] = useState<AiRun | null>(null);
+  const gutter = useRef<HTMLPreElement>(null);
+  const stream = useStream();
+
+  const lines = code.split('\n').length;
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!code.trim()) return stream.setError('Paste some code first.');
+    if (mode === 'debug' && !failure.trim()) return stream.setError('Paste the error message.');
+    setAnswer('');
+    setRun(null);
+    void stream.start(
+      `/code/${mode}`,
+      mode === 'debug' ? { code, language, error: failure } : { code, language },
+      (name, data) => {
+        if (name === 'token') setAnswer((a) => a + data.text);
+        if (name === 'done') setRun(data);
+      }
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-gray-50 p-6">
-      <div className="max-w-6xl mx-auto">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-3xl font-bold text-gray-900">AI Code Assistant</h1>
-          <p className="text-gray-600 mt-1">
-            Explain or debug your code with Gemini AI
-          </p>
-        </motion.div>
+    <>
+      <PageHeader eyebrow="Code assistant" title="Explain and debug">
+        Paste a snippet and read the answer as it is written.
+      </PageHeader>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* Input Panel */}
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.1 }}
-            className="space-y-4"
-          >
-            {/* Mode Toggle */}
-            <div className="bg-white rounded-xl p-1 shadow-sm border border-gray-100 flex">
-              {(['explain', 'debug'] as const).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => {
-                    setMode(m);
-                    setError('');
-                    setExplanation('');
-                  }}
-                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all ${
-                    mode === m
-                      ? 'bg-indigo-600 text-white shadow-sm'
-                      : 'text-gray-600 hover:text-gray-900'
-                  }`}
-                >
-                  {m === 'explain' ? '🔍 Explain Code' : '🐛 Debug Code'}
-                </button>
-              ))}
-            </div>
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <form onSubmit={submit} className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Segmented
+              label="Task"
+              value={mode}
+              onChange={(next) => {
+                stream.stop();
+                stream.setError('');
+                setMode(next);
+                setAnswer('');
+                setRun(null);
+              }}
+              options={[
+                { value: 'explain', label: <><Code2 className="size-3.5" aria-hidden /> Explain</> },
+                { value: 'debug', label: <><Bug className="size-3.5" aria-hidden /> Debug</> },
+              ]}
+            />
+            <select value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Language" className={`${inputClass} h-9 !w-40 font-mono text-xs`}>
+              {LANGUAGES.map((l) => <option key={l}>{l}</option>)}
+            </select>
+          </div>
 
-            {/* Language Selector */}
-            <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
-              <label className="block text-sm font-medium text-gray-700 mb-2">
-                Language
-              </label>
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
+          <div className="panel marked overflow-hidden">
+            <div className="flex items-center justify-between border-b border-rule px-3 py-2">
+              <span className="label">{lines} {lines === 1 ? 'line' : 'lines'} · {code.length.toLocaleString('en')} / 20,000</span>
+              <button
+                type="button"
+                onClick={() => {
+                  setCode(EXAMPLES[mode].code);
+                  setFailure(EXAMPLES[mode].error);
+                  setLanguage('javascript');
+                  stream.setError('');
+                }}
+                className="text-xs font-semibold text-cobalt underline underline-offset-2"
               >
-                {LANGUAGES.map((lang) => (
-                  <option key={lang} value={lang}>
-                    {lang.charAt(0).toUpperCase() + lang.slice(1)}
-                  </option>
-                ))}
-              </select>
+                Load example
+              </button>
             </div>
-
-            {/* Code Editor */}
-            <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-              <div className="bg-gray-800 px-4 py-2 flex items-center gap-2">
-                <div className="h-3 w-3 rounded-full bg-red-400" />
-                <div className="h-3 w-3 rounded-full bg-yellow-400" />
-                <div className="h-3 w-3 rounded-full bg-green-400" />
-                <span className="ml-2 text-xs text-gray-400 font-mono">
-                  {language}
-                </span>
-                <button
-                  onClick={() => setCode(exampleCode)}
-                  className="ml-auto text-xs text-gray-400 hover:text-white transition-colors"
-                >
-                  Load example
-                </button>
-              </div>
+            <div className="flex h-80 bg-sunken font-mono text-[0.8125rem] leading-6">
+              <pre ref={gutter} aria-hidden className="w-12 shrink-0 select-none overflow-hidden border-r border-rule py-3 pr-2 text-right text-ink-3">
+                {Array.from({ length: lines }, (_, i) => i + 1).join('\n')}
+              </pre>
               <textarea
                 value={code}
-                onChange={(e) => {
-                  setCode(e.target.value);
-                  setError('');
-                }}
-                className="w-full h-56 p-4 font-mono text-sm bg-gray-900 text-green-400 resize-none focus:outline-none"
-                placeholder={`// Paste your ${language} code here...`}
+                onChange={(e) => setCode(e.target.value)}
+                onScroll={(e) => gutter.current && (gutter.current.scrollTop = e.currentTarget.scrollTop)}
+                maxLength={20_000}
+                wrap="off"
                 spellCheck={false}
+                aria-label="Code"
+                placeholder={`Paste your ${language} here`}
+                className="min-w-0 flex-1 resize-none overflow-auto whitespace-pre bg-transparent px-3 py-3 outline-none placeholder:text-ink-3"
               />
             </div>
+          </div>
 
-            {/* Error Input (Debug Mode) */}
-            {mode === 'debug' && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: 'auto' }}
-                className="bg-white rounded-xl p-4 shadow-sm border border-red-100"
-              >
-                <label className="block text-sm font-medium text-red-700 mb-2">
-                  Error Message
-                </label>
-                <textarea
-                  value={errorMsg}
-                  onChange={(e) => {
-                    setErrorMsg(e.target.value);
-                    setError('');
-                  }}
-                  className="w-full h-20 px-3 py-2 border border-red-200 rounded-lg text-sm font-mono text-red-600 resize-none focus:ring-2 focus:ring-red-500 focus:border-transparent"
-                  placeholder="Paste your error message here..."
-                />
-              </motion.div>
+          {mode === 'debug' && (
+            <Field label="Error message">
+              {(p) => <textarea {...p} value={failure} onChange={(e) => setFailure(e.target.value)} maxLength={5000} rows={3} spellCheck={false} className={`${inputClass} resize-y py-2 font-mono text-xs !text-bad`} />}
+            </Field>
+          )}
+          {stream.error && <ErrorNote>{stream.error}</ErrorNote>}
+
+          {stream.running ? (
+            <Button onClick={stream.stop} size="lg" className="w-full"><Square className="size-3.5 fill-current" aria-hidden /> Stop</Button>
+          ) : (
+            <Button type="submit" variant="primary" size="lg" className="w-full">
+              {mode === 'explain' ? 'Explain this code' : 'Find the bug'}
+            </Button>
+          )}
+        </form>
+
+        <section aria-label="Answer" aria-live="polite" className="panel flex min-h-[28rem] flex-col lg:max-h-[calc(100dvh-13rem)]">
+          <div className="flex items-center justify-between border-b border-rule px-4 py-2.5">
+            <span className="label">{mode === 'explain' ? 'Explanation' : 'Diagnosis'}</span>
+            {answer && !stream.running && <CopyButton text={answer} />}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
+            {answer ? (
+              <div className={stream.running ? 'caret' : ''}><Markdown>{answer}</Markdown></div>
+            ) : stream.running ? (
+              <div role="status" aria-label="Thinking" className="space-y-3">
+                {[70, 92, 84, 60, 88, 45].map((w) => <div key={w} className="skeleton h-3" style={{ width: `${w}%` }} />)}
+              </div>
+            ) : (
+              <EmptyState icon={mode === 'explain' ? <Code2 /> : <Bug />} title="Waiting for code">
+                {mode === 'explain' ? 'What it does, how it works and what could go wrong.' : 'The root cause, a fixed version and how to avoid it.'}
+              </EmptyState>
             )}
-
-            {/* Error display */}
-            {error && (
-              <p className="text-sm text-red-600 bg-red-50 p-3 rounded-lg">
-                {error}
-              </p>
-            )}
-
-            {/* Submit Button */}
-            <button
-              onClick={handleSubmit}
-              disabled={isLoading}
-              className="w-full py-3 bg-indigo-600 text-white rounded-xl font-medium hover:bg-indigo-700 disabled:opacity-50 transition-colors flex items-center justify-center gap-2"
-            >
-              {isLoading ? (
-                <>
-                  <svg className="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"/>
-                  </svg>
-                  {mode === 'explain' ? 'Explaining...' : 'Debugging...'}
-                </>
-              ) : (
-                <>
-                  {mode === 'explain' ? '🔍 Explain This Code' : '🐛 Debug This Code'}
-                </>
-              )}
-            </button>
-          </motion.div>
-
-          {/* Output Panel */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.2 }}
-            className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden"
-          >
-            <div className="p-4 border-b border-gray-100">
-              <h3 className="font-semibold text-gray-900">
-                {mode === 'explain' ? '🤖 AI Explanation' : '🔧 Debug Solution'}
-              </h3>
-            </div>
-
-            <div className="p-6 h-[calc(100%-60px)] overflow-y-auto">
-              {isLoading ? (
-                <div className="space-y-3 animate-pulse">
-                  {[...Array(6)].map((_, i) => (
-                    <div
-                      key={i}
-                      className="h-4 bg-gray-200 rounded"
-                      style={{ width: `${70 + Math.random() * 30}%` }}
-                    />
-                  ))}
-                  <p className="text-sm text-gray-400 pt-2">
-                    Gemini is thinking...
-                  </p>
-                </div>
-              ) : explanation ? (
-                <div className="prose prose-sm max-w-none text-gray-700">
-                  <ReactMarkdown>{explanation}</ReactMarkdown>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center h-64 text-center text-gray-400">
-                  <span className="text-5xl mb-3">
-                    {mode === 'explain' ? '🔍' : '🐛'}
-                  </span>
-                  <p className="font-medium text-gray-600">
-                    {mode === 'explain'
-                      ? 'Paste your code and click Explain'
-                      : 'Paste your code and error message'}
-                  </p>
-                  <p className="text-sm mt-1">
-                    Powered by Gemini 1.5 Flash
-                  </p>
-                </div>
-              )}
-            </div>
-          </motion.div>
-        </div>
+          </div>
+          {run?.model && (
+            <p className="border-t border-rule px-4 py-2 font-mono text-[0.6875rem] text-ink-3">
+              {run.model} · {duration(run.latencyMs)} · {((run.usage?.inputTokens ?? 0) + (run.usage?.outputTokens ?? 0)).toLocaleString('en')} tokens
+            </p>
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 }

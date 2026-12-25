@@ -1,9 +1,18 @@
 {
   "name": "devplatform",
   "private": true,
-  "workspaces": ["apps/*", "packages/*"],   
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev:backend": "npm run dev --workspace=apps/backend",
-    "dev:frontend": "npm run dev --workspace=apps/frontend"
+    "dev:frontend": "npm run dev --workspace=apps/frontend",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test": "npm test --workspace=apps/backend",
+    "eval": "npm run eval --workspace=apps/backend"
   }
 }

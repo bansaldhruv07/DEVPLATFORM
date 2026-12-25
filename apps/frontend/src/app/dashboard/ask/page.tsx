@@ -1,0 +1,294 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ArrowUp, FileSearch, MessagesSquare, Square } from 'lucide-react';
+import { useStream } from '@/lib/stream';
+import { cx, duration } from '@/lib/format';
+import type { AiRun, Retrieval } from '@/lib/types';
+import { RepoList } from '@/components/ask/RepoList';
+import { SourcePanel } from '@/components/ask/SourcePanel';
+import { useIndexes } from '@/components/ask/useIndexes';
+import { Button, Dialog, EmptyState, ErrorNote, PageHeader } from '@/components/ui';
+import { CopyButton, Markdown } from '@/components/ui/Code';
+
+interface Exchange {
+  id: number;
+  question: string;
+  answer: string;
+  retrieval?: Retrieval;
+  run?: AiRun;
+  status: 'working' | 'done' | 'stopped';
+}
+
+const STARTERS = [
+  'What does this project do, and how is it organised?',
+  'Where does execution start?',
+  'How are errors handled?',
+  'What would you test first, and why?',
+];
+
+const isWide = () => window.matchMedia('(min-width: 80rem)').matches;
+
+export default function AskPage() {
+  const { indexes, loading, error: loadError, reload, add, remove } = useIndexes();
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [threads, setThreads] = useState<Record<string, Exchange[]>>({});
+  const [question, setQuestion] = useState('');
+  const [focus, setFocus] = useState<{ exchange: number; source: number | null } | null>(null);
+  const [drawer, setDrawer] = useState(false);
+  const { start, stop, running, error, setError } = useStream();
+  const nextId = useRef(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  const pinned = useRef(true);
+
+  const selected =
+    indexes?.find((i) => i.id === chosen) ?? indexes?.find((i) => i.status === 'ready') ?? indexes?.[0];
+  const thread = (selected && threads[selected.id]) || [];
+  const focused = thread.find((e) => e.id === focus?.exchange) ?? thread.at(-1);
+
+  // Follow the answer as it streams, unless the reader has scrolled up.
+  const latest = thread.at(-1)?.answer;
+  useEffect(() => {
+    if (pinned.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, [latest, thread.length]);
+
+  const ask = (text: string) => {
+    const value = text.trim();
+    if (!selected || selected.status !== 'ready' || value.length < 3 || running) return;
+
+    const indexId = selected.id;
+    const id = ++nextId.current;
+    const history = thread
+      .filter((e) => e.answer)
+      .slice(-4)
+      .flatMap((e) => [
+        { role: 'user', text: e.question },
+        { role: 'model', text: e.answer.slice(0, 8000) },
+      ]);
+
+    const update = (change: (e: Exchange) => Exchange) =>
+      setThreads((all) => ({
+        ...all,
+        [indexId]: (all[indexId] ?? []).map((e) => (e.id === id ? change(e) : e)),
+      }));
+
+    setThreads((all) => ({
+      ...all,
+      [indexId]: [...(all[indexId] ?? []), { id, question: value, answer: '', status: 'working' }],
+    }));
+    setQuestion('');
+    setFocus({ exchange: id, source: null });
+    pinned.current = true;
+
+    void start(`/indexes/${indexId}/ask`, { question: value, history }, (event, data) => {
+      if (event === 'retrieval') update((e) => ({ ...e, retrieval: data }));
+      if (event === 'token') update((e) => ({ ...e, answer: e.answer + data.text }));
+      if (event === 'done') update((e) => ({ ...e, run: data, status: 'done' }));
+    }).then(() => update((e) => (e.status === 'working' ? { ...e, status: 'stopped' } : e)));
+  };
+
+  const cite = (exchange: number, source: number) => {
+    setFocus({ exchange, source });
+    if (!isWide()) setDrawer(true);
+  };
+
+  const evidence = focused?.retrieval ? (
+    <SourcePanel
+      key={focused.id}
+      retrieval={focused.retrieval}
+      activeId={focus?.exchange === focused.id ? focus.source : null}
+      onActivate={(source) => setFocus({ exchange: focused.id, source })}
+    />
+  ) : null;
+
+  return (
+    <>
+      <PageHeader eyebrow="Repository intelligence" title="Ask the codebase">
+        Answers come only from the indexed files, and every number links to the lines behind it.
+      </PageHeader>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] xl:grid-cols-[16rem_minmax(0,1fr)_24rem]">
+        <section aria-label="Repositories" className="lg:max-h-[calc(100dvh-16.5rem)] lg:overflow-y-auto">
+          <RepoList
+            indexes={indexes}
+            loading={loading}
+            loadError={loadError}
+            selectedId={selected?.id ?? null}
+            onSelect={(id) => {
+              if (id !== selected?.id) {
+                stop();
+                setError('');
+                setFocus(null);
+              }
+              setChosen(id);
+            }}
+            onAdd={add}
+            onRemove={remove}
+            onRetry={reload}
+          />
+        </section>
+
+        <section aria-label="Conversation" className="panel marked flex h-[calc(100dvh-16.5rem)] min-h-[28rem] flex-col">
+          <div
+            ref={scroller}
+            onScroll={(e) => {
+              const el = e.currentTarget;
+              pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            }}
+            className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6"
+          >
+            {thread.length === 0 ? (
+              <div className="grid min-h-full place-items-center">
+                <div className="w-full max-w-md">
+                  <EmptyState
+                    icon={<MessagesSquare />}
+                    title={
+                      !selected
+                        ? 'Index a repository to begin'
+                        : selected.status === 'ready'
+                          ? `Ask about ${selected.repo}`
+                          : `Indexing ${selected.repo}`
+                    }
+                  >
+                    {!selected
+                      ? 'Add any public GitHub repository on the left. Small ones are ready in under a minute.'
+                      : selected.status === 'ready'
+                        ? 'Name a feature, a file or a behaviour you want to understand.'
+                        : 'This page updates by itself when it is ready.'}
+                  </EmptyState>
+                  {selected?.status === 'ready' && (
+                    <div className="mt-4 grid gap-2">
+                      {STARTERS.map((text, i) => (
+                        <motion.button
+                          key={text}
+                          initial={{ opacity: 0, y: 8 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ delay: i * 0.06 }}
+                          onClick={() => ask(text)}
+                          className="rounded-md border border-rule bg-raised px-3.5 py-2.5 text-left text-sm transition-colors hover:border-cobalt hover:text-cobalt"
+                        >
+                          {text}
+                        </motion.button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <ol className="space-y-8">
+                {thread.map((exchange) => (
+                  <li key={exchange.id}>
+                    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="flex justify-end">
+                      <p className="max-w-[85%] whitespace-pre-wrap rounded-md rounded-br-xs bg-cobalt px-3.5 py-2.5 text-sm text-cobalt-ink">
+                        {exchange.question}
+                      </p>
+                    </motion.div>
+
+                    <div className="mt-4" aria-live="polite">
+                      {exchange.answer ? (
+                        <div className={cx(exchange.status === 'working' && 'caret')}>
+                          <Markdown
+                            citationCount={exchange.retrieval?.sources.length}
+                            onCite={(source) => cite(exchange.id, source)}
+                          >
+                            {exchange.answer}
+                          </Markdown>
+                        </div>
+                      ) : exchange.status === 'working' ? (
+                        <div role="status" className="flex items-center gap-3">
+                          <span className="relative h-4 w-16 overflow-hidden rounded-xs border border-rule bg-sunken" aria-hidden>
+                            <motion.span
+                              className="absolute inset-y-0 w-1/3 bg-signal"
+                              animate={{ x: ['-100%', '300%'] }}
+                              transition={{ repeat: Infinity, duration: 1.1, ease: 'easeInOut' }}
+                            />
+                          </span>
+                          <span className="label">
+                            {exchange.retrieval ? 'Reading the sources' : 'Searching the repository'}
+                          </span>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-ink-3">No answer was produced.</p>
+                      )}
+
+                      {exchange.status !== 'working' && exchange.answer && (
+                        <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-rule pt-2 font-mono text-[0.6875rem] text-ink-3">
+                          {exchange.retrieval && (
+                            <button onClick={() => cite(exchange.id, 1)} className="inline-flex items-center gap-1 hover:text-ink">
+                              <FileSearch className="size-3.5" /> {exchange.retrieval.sources.length} sources
+                            </button>
+                          )}
+                          {exchange.run?.model && <span>{exchange.run.model}</span>}
+                          {exchange.run?.latencyMs && <span>{duration(exchange.run.latencyMs)}</span>}
+                          {exchange.status === 'stopped' && <span className="text-warn">stopped early</span>}
+                          <CopyButton text={exchange.answer} />
+                        </div>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+
+          <div className="border-t border-rule p-3">
+            {error && (
+              <div className="mb-2">
+                <ErrorNote>{error}</ErrorNote>
+              </div>
+            )}
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                ask(question);
+              }}
+              className="flex items-end gap-2 rounded-md border border-rule-strong bg-raised p-1.5 focus-within:border-cobalt focus-within:ring-3 focus-within:ring-cobalt-soft"
+            >
+              <textarea
+                value={question}
+                onChange={(e) => setQuestion(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    ask(question);
+                  }
+                }}
+                rows={1}
+                maxLength={1000}
+                disabled={selected?.status !== 'ready'}
+                placeholder={selected?.status === 'ready' ? `Ask about ${selected.owner}/${selected.repo}` : 'Waiting for a ready repository'}
+                aria-label="Your question"
+                className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-ink-3"
+              />
+              {running ? (
+                <Button onClick={stop} size="sm" className="!h-9">
+                  <Square className="size-3.5 fill-current" aria-hidden /> Stop
+                </Button>
+              ) : (
+                <Button type="submit" variant="primary" size="sm" className="!size-9 !px-0" aria-label="Send question" disabled={question.trim().length < 3 || selected?.status !== 'ready'}>
+                  <ArrowUp className="size-4" />
+                </Button>
+              )}
+            </form>
+          </div>
+        </section>
+
+        <aside aria-label="Evidence" className="panel hidden h-[calc(100dvh-16.5rem)] min-h-[28rem] overflow-hidden xl:block">
+          {evidence ?? (
+            <div className="hatch grid h-full place-items-center p-8 text-center">
+              <div>
+                <FileSearch className="mx-auto mb-3 size-6 text-ink-3" aria-hidden />
+                <p className="text-sm text-ink-2">The code behind each answer appears here.</p>
+              </div>
+            </div>
+          )}
+        </aside>
+      </div>
+
+      <Dialog open={drawer} onClose={() => setDrawer(false)} title="Evidence" side>
+        <div className="-m-5 h-[calc(100dvh-3.6rem)]">{evidence}</div>
+      </Dialog>
+    </>
+  );
+}

@@ -1,0 +1,216 @@
+export interface User {
+  id: string;
+  name: string;
+  email: string;
+  isDemo: boolean;
+}
+
+// ── Repository intelligence ────────────────────────────────────────────────
+export type IndexStatus = 'queued' | 'fetching' | 'embedding' | 'ready' | 'failed';
+
+export interface RepoIndex {
+  id: string;
+  owner: string;
+  repo: string;
+  branch?: string;
+  commitSha?: string;
+  description: string;
+  status: IndexStatus;
+  progress: number;
+  waiting: boolean;
+  mode: 'hybrid' | 'keyword';
+  fileCount: number;
+  chunkCount: number;
+  embeddedCount: number;
+  skippedFiles: number;
+  error?: string;
+  updatedAt: string;
+}
+
+export interface Source {
+  id: number;
+  path: string;
+  language: string;
+  startLine: number;
+  endLine: number;
+  content: string;
+  url: string;
+  keywordRank: number | null;
+  vectorRank: number | null;
+  similarity: number | null;
+  score: number;
+}
+
+export interface Retrieval {
+  strategy: 'vector' | 'hybrid' | 'keyword';
+  searched: number;
+  timings: { embedMs: number; searchMs: number };
+  sources: Source[];
+}
+
+export interface AiRun {
+  model?: string;
+  usage?: { inputTokens: number; outputTokens: number };
+  latencyMs?: number;
+}
+
+// ── Code review ────────────────────────────────────────────────────────────
+export type Severity = 'critical' | 'major' | 'minor' | 'nit';
+export type Verdict = 'approve' | 'comment' | 'request_changes';
+
+export interface Finding {
+  file: string;
+  line: number;
+  severity: Severity;
+  category: string;
+  title: string;
+  explanation: string;
+  suggestion: string;
+}
+
+export interface DiffLine {
+  type: 'add' | 'del' | 'context' | 'hunk';
+  text: string;
+  oldLine: number | null;
+  newLine: number | null;
+}
+
+export interface DiffFile {
+  path: string;
+  lines: DiffLine[];
+  additions: number;
+  deletions: number;
+}
+
+export interface Review {
+  id: string;
+  title: string;
+  sourceUrl?: string;
+  verdict: Verdict;
+  summary: string;
+  findings: Finding[];
+  files: DiffFile[];
+  stats: {
+    files: number;
+    additions: number;
+    deletions: number;
+    skipped: string[];
+    discarded: number;
+    latencyMs: number;
+    tokens: number;
+  };
+  model?: string;
+  createdAt: string;
+}
+
+export interface ReviewSummary {
+  id: string;
+  title: string;
+  verdict: Verdict;
+  createdAt: string;
+  findingCount: number;
+}
+
+// ── Boards ─────────────────────────────────────────────────────────────────
+export const STATUSES = ['todo', 'in-progress', 'review', 'done'] as const;
+export type Status = (typeof STATUSES)[number];
+export type Priority = 'low' | 'medium' | 'high';
+export type Origin = 'manual' | 'planner' | 'review';
+
+export const STATUS_LABEL: Record<Status, string> = {
+  todo: 'To do',
+  'in-progress': 'In progress',
+  review: 'Review',
+  done: 'Done',
+};
+
+export interface Task {
+  _id: string;
+  boardId: string;
+  title: string;
+  description: string;
+  status: Status;
+  priority: Priority;
+  order: number;
+  assigneeId: string | null;
+  origin: Origin;
+  estimateHours?: number;
+  files: string[];
+  createdAt: string;
+}
+
+export interface NewTask {
+  title: string;
+  description?: string;
+  priority?: Priority;
+  status?: Status;
+  estimateHours?: number;
+  files?: string[];
+}
+
+export interface Board {
+  id: string;
+  name: string;
+  inviteCode: string;
+  memberCount: number;
+  isOwner: boolean;
+}
+
+export interface Member {
+  userId: string;
+  name: string;
+}
+
+// ── Repository health ──────────────────────────────────────────────────────
+export interface HealthReport {
+  repository: {
+    fullName: string;
+    name: string;
+    description: string | null;
+    url: string;
+    stars: number;
+    forks: number;
+    openIssues: number;
+    watchers: number;
+    language: string | null;
+    license: string | null;
+    createdAt: string;
+    lastPush: string;
+  };
+  health: {
+    overall: number;
+    grade: string;
+    breakdown: Record<'popularity' | 'maintenance' | 'community' | 'documentation', number>;
+    insights: Array<{ tone: 'good' | 'warn' | 'bad'; text: string }>;
+  };
+  languages: Array<{ name: string; share: number }>;
+  activity: Array<{ week: number; commits: number }>;
+  metrics: { contributors: number; weeklyCommits: number | null; daysSinceLastPush: number };
+}
+
+// ── Insights ───────────────────────────────────────────────────────────────
+export interface Insights {
+  days: number;
+  workspace: { boards: number; repositories: number; reviews: number };
+  tasks: {
+    total: number;
+    completionRate: number;
+    medianCycleHours: number | null;
+    byStatus: Array<{ key: Status; count: number }>;
+    byPriority: Array<{ key: Priority; count: number }>;
+    byOrigin: Array<{ key: Origin; count: number }>;
+    daily: Array<{ date: string; created: number; completed: number }>;
+    recent: Array<{ id: string; title: string; status: Status; updatedAt: string }>;
+  };
+  ai: {
+    calls: number;
+    errorRate: number;
+    inputTokens: number;
+    outputTokens: number;
+    p50Ms: number | null;
+    p95Ms: number | null;
+    dailyLimit: number;
+    daily: Array<{ date: string; calls: number; tokens: number }>;
+    byFeature: Array<{ feature: string; calls: number; tokens: number; averageMs: number | null; failures: number }>;
+  };
+}
