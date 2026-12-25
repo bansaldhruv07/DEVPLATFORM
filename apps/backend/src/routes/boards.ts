@@ -18,6 +18,7 @@ import {
   requireBoard,
   roleOf,
 } from '../services/boards';
+import { notify } from '../services/notifications';
 
 const MAX_TASKS_PER_BOARD = 500;
 
@@ -158,6 +159,18 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
         );
       }
       const joined = await requireBoard(board.id, userId);
+      if (!roleOf(board, userId)) {
+        const person = await User.findById(userId).select('name');
+        await notify(
+          String(board.ownerId),
+          {
+            title: `${person?.name ?? 'Someone'} joined “${board.name}”`,
+            body: `They can ${board.inviteRole === 'viewer' ? 'view' : 'edit'} it.`,
+            link: `/dashboard/kanban?board=${board.id}`,
+          },
+          realtime
+        );
+      }
       res.json({ success: true, data: summary(joined, userId) });
     }
   );

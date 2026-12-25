@@ -5,11 +5,11 @@ import logger from '../config/logger';
 import { Attempt, IndexError } from '../rag/indexer';
 
 export interface IndexQueue {
-  enqueue(indexId: string): Promise<void>;
+  enqueue(indexId: string, jobId?: string): Promise<void>;
   close(): Promise<void>;
 }
 
-type Run = (indexId: string, attempt: Attempt) => Promise<void>;
+type Run = (indexId: string, attempt: Attempt, jobId?: string) => Promise<void>;
 
 const NAME = 'repo-index';
 const ENQUEUE_TIMEOUT_MS = 5000;
@@ -26,7 +26,7 @@ export const createBullQueue = (
   redis: Redis,
   run: Run,
   namespace: string,
-  { backoffMs = 5000 }: { backoffMs?: number } = {}
+  { backoffMs = 5000, consume = true }: { backoffMs?: number; consume?: boolean } = {}
 ): IndexQueue => {
   // Jobs refer to documents in one database. Without a prefix per database, another
   // environment sharing this Redis would take the job and find nothing to index.
@@ -42,25 +42,29 @@ export const createBullQueue = (
     },
   });
 
+  // With `consume` off, this process only adds jobs and a separate worker runs them.
   // Workers block on Redis, so they need a connection of their own.
-  const workerConnection = redis.duplicate();
-  const worker = new Worker<{ indexId: string }>(
-    NAME,
-    async (job) => {
-      try {
-        await run(job.data.indexId, {
-          number: job.attemptsMade + 1,
-          max: job.opts.attempts ?? 1,
-        });
-      } catch (error) {
-        if (isPermanent(error)) throw new UnrecoverableError((error as Error).message);
-        throw error;
-      }
-    },
-    { connection: workerConnection, prefix, concurrency: 2 }
-  );
+  const workerConnection = consume ? redis.duplicate() : null;
+  const worker =
+    workerConnection &&
+    new Worker<{ indexId: string; jobId?: string }>(
+      NAME,
+      async (job) => {
+        try {
+          await run(
+            job.data.indexId,
+            { number: job.attemptsMade + 1, max: job.opts.attempts ?? 1 },
+            job.data.jobId
+          );
+        } catch (error) {
+          if (isPermanent(error)) throw new UnrecoverableError((error as Error).message);
+          throw error;
+        }
+      },
+      { connection: workerConnection, prefix, concurrency: 2 }
+    );
 
-  worker.on('failed', (job, error) =>
+  worker?.on('failed', (job, error) =>
     logger.error('Index job failed', {
       indexId: job?.data.indexId,
       attempt: job?.attemptsMade,
@@ -69,12 +73,12 @@ export const createBullQueue = (
   );
 
   return {
-    enqueue: async (indexId) => {
+    enqueue: async (indexId, jobId) => {
       // The queue's connection retries forever, so bound how long a request waits.
       let timer: NodeJS.Timeout | undefined;
       try {
         await Promise.race([
-          queue.add('index', { indexId }),
+          queue.add('index', { indexId, jobId }),
           new Promise((_, reject) => {
             timer = setTimeout(() => reject(new Error('Queue timed out')), ENQUEUE_TIMEOUT_MS);
           }),
@@ -84,10 +88,10 @@ export const createBullQueue = (
       }
     },
     close: async () => {
-      await worker.close();
+      await worker?.close();
       await queue.close();
       // BullMQ does not close connections it was handed, so this one is ours to close.
-      await workerConnection.quit().catch(() => workerConnection.disconnect());
+      await workerConnection?.quit().catch(() => workerConnection.disconnect());
     },
   };
 };
@@ -99,10 +103,10 @@ export const createInlineQueue = (
 ): IndexQueue => {
   let chain: Promise<void> = Promise.resolve();
 
-  const attemptAll = async (indexId: string) => {
+  const attemptAll = async (indexId: string, jobId?: string) => {
     for (let number = 1; number <= MAX_ATTEMPTS; number++) {
       try {
-        await run(indexId, { number, max: MAX_ATTEMPTS });
+        await run(indexId, { number, max: MAX_ATTEMPTS }, jobId);
         return;
       } catch (error) {
         if (isPermanent(error) || number === MAX_ATTEMPTS) {
@@ -115,8 +119,8 @@ export const createInlineQueue = (
   };
 
   return {
-    enqueue: async (indexId) => {
-      chain = chain.then(() => attemptAll(indexId));
+    enqueue: async (indexId, jobId) => {
+      chain = chain.then(() => attemptAll(indexId, jobId));
     },
     close: async () => {
       await chain;

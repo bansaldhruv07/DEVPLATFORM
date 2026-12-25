@@ -1,23 +1,20 @@
 import 'dotenv/config'; // Must be first: later imports read process.env when they load.
 import { createServer } from 'node:http';
 import mongoose from 'mongoose';
-import { GeminiProvider, UnconfiguredProvider } from './ai/gemini';
-import { AiGateway } from './ai/usage';
 import { createApp } from './app';
 import { connectDatabase } from './config/database';
-import { allowedOrigins, githubSignInEnabled, loadEnv } from './config/env';
+import { createServices } from './bootstrap';
+import { allowedOrigins, loadEnv } from './config/env';
 import logger from './config/logger';
 import { connectRedis, hasRedis, queueConnection } from './config/redis';
 import { createBullQueue, createInlineQueue } from './queue/indexQueue';
-import { Attempt, failStaleIndexes, runIndex } from './rag/indexer';
+import { Attempt, failStaleIndexes } from './rag/indexer';
+import { subscribeRelay } from './realtime/relay';
+import { failStaleJobs, runTrackedIndex } from './services/jobs';
 import { RetrieverStore } from './rag/store';
 import { Realtime, silentRealtime } from './realtime/events';
 import { createSocketServer } from './realtime/socket';
 import { MemoryCache, RedisCache } from './services/cache';
-import { GitHubClient } from './services/github';
-import { createVault } from './services/crypto';
-import { createGitHubAccess } from './services/githubAccess';
-import { createGitHubOAuth } from './services/githubOAuth';
 import { createTokens } from './services/tokens';
 
 const STALE_AFTER_MS = 30 * 60 * 1000;
@@ -37,24 +34,7 @@ const main = async () => {
   }
   const cache = redis ? new RedisCache(redis) : new MemoryCache();
 
-  const provider = env.GEMINI_API_KEY
-    ? new GeminiProvider({
-        apiKey: env.GEMINI_API_KEY,
-        models: env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean),
-        embedModel: env.GEMINI_EMBED_MODEL,
-      })
-    : new UnconfiguredProvider();
-
-  const github = new GitHubClient(env.GITHUB_TOKEN);
-  const oauth = githubSignInEnabled(env)
-    ? createGitHubOAuth(env.GITHUB_CLIENT_ID!, env.GITHUB_CLIENT_SECRET!)
-    : undefined;
-  const githubFor = createGitHubAccess(
-    github,
-    oauth ?? null,
-    env.TOKEN_ENCRYPTION_KEY ? createVault(env.TOKEN_ENCRYPTION_KEY) : null
-  );
-  const ai = new AiGateway(provider, cache, env);
+  const { ai, github, githubFor, oauth } = createServices(env, cache);
   const tokens = createTokens(env);
 
   // The socket server needs the HTTP server, which needs the app, so wire it up late.
@@ -67,18 +47,19 @@ const main = async () => {
     closeBoard: (boardId) => live.closeBoard(boardId),
   };
 
-  const run = (indexId: string, attempt: Attempt) =>
-    runIndex(indexId, { env, github, githubFor, ai, realtime }, attempt);
+  if (!env.RUN_WORKER && !redis) throw new Error('RUN_WORKER=false needs Redis');
+  const run = (indexId: string, attempt: Attempt, jobId?: string) =>
+    runTrackedIndex(indexId, attempt, jobId, { env, github, githubFor, ai, realtime });
   const jobsRedis = redis ? queueConnection(redis) : null;
   let queue;
   if (jobsRedis) {
-    queue = createBullQueue(jobsRedis, run, mongoose.connection.name);
+    queue = createBullQueue(jobsRedis, run, mongoose.connection.name, { consume: env.RUN_WORKER });
     // Redis keeps jobs across restarts. Only ones long silent are treated as lost.
-    await failStaleIndexes(STALE_AFTER_MS);
+    await Promise.all([failStaleIndexes(STALE_AFTER_MS), failStaleJobs(STALE_AFTER_MS)]);
   } else {
     queue = createInlineQueue(run);
     // In-memory jobs never survive a restart.
-    await failStaleIndexes(0);
+    await Promise.all([failStaleIndexes(0), failStaleJobs(0)]);
   }
 
   logger.info('Configuration', {
@@ -87,6 +68,7 @@ const main = async () => {
     ai: Boolean(env.GEMINI_API_KEY),
     githubToken: Boolean(env.GITHUB_TOKEN),
     githubSignIn: Boolean(oauth),
+    worker: env.RUN_WORKER ? 'in this process' : 'separate',
     allowedOrigins: allowedOrigins(env).length,
   });
 
@@ -107,6 +89,13 @@ const main = async () => {
   const sockets = createSocketServer(server, allowedOrigins(env), tokens);
   live = sockets.realtime;
 
+  // Events published by a separate worker process are delivered to the sockets here.
+  const subscriber = redis?.duplicate({ lazyConnect: false, commandTimeout: undefined, maxRetriesPerRequest: null });
+  if (subscriber) {
+    subscriber.on('error', (error) => logger.warn('Relay connection error', { error: error.message }));
+    await subscribeRelay(subscriber, mongoose.connection.name, sockets.realtime);
+  }
+
   server.listen(env.PORT, () => logger.info(`API listening on port ${env.PORT}`));
 
   const shutdown = async (signal: string) => {
@@ -115,6 +104,7 @@ const main = async () => {
     setTimeout(() => process.exit(1), 10_000).unref();
     await new Promise((resolve) => sockets.io.close(resolve));
     await queue.close();
+    subscriber?.disconnect();
     await jobsRedis?.quit();
     await redis?.quit();
     await mongoose.disconnect();

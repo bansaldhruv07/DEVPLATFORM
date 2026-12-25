@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/Toaster';
 import { CommandPalette } from './CommandPalette';
 import { Logo, Mark } from './Logo';
 import { NAV } from './nav';
+import { Notifications } from './Notifications';
 import { Shortcuts } from './Shortcuts';
 import { ThemeToggle } from './ThemeToggle';
 
@@ -151,6 +152,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="hidden flex-1 text-left sm:inline">Search or jump to…</span>
           <kbd className="hidden rounded-xs border border-rule bg-sunken px-1.5 py-0.5 font-mono text-[0.625rem] sm:inline">Ctrl K</kbd>
         </button>
+        <Notifications />
         <ThemeToggle />
       </header>
 

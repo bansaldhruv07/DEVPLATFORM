@@ -14,6 +14,7 @@ import { authRoutes } from './routes/auth';
 import { boardRoutes } from './routes/boards';
 import { indexRoutes } from './routes/indexes';
 import { insightRoutes } from './routes/insights';
+import { jobRoutes, notificationRoutes } from './routes/jobs';
 import { repoRoutes } from './routes/repos';
 import { repositoryRoutes } from './routes/repositories';
 import { reviewRoutes } from './routes/reviews';
@@ -61,6 +62,8 @@ export const createApp = (deps: Deps) => {
   api.use('/auth', authRoutes(deps));
   api.use('/account', accountRoutes(deps));
   api.use('/analyses', analysisRoutes(deps));
+  api.use('/jobs', jobRoutes(deps));
+  api.use('/notifications', notificationRoutes(deps));
   api.use('/indexes', indexRoutes(deps));
   api.use('/reviews', reviewRoutes(deps));
   api.use('/repos', repoRoutes(deps));

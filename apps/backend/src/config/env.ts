@@ -24,6 +24,8 @@ const schema = z.object({
   REDIS_PASSWORD: z.string().optional(),
   /** Run with an in-memory cache and in-process jobs (local development only). */
   DISABLE_REDIS: flag,
+  /** Set to false on the API when `npm run worker` runs the jobs instead. */
+  RUN_WORKER: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
 
   JWT_ACCESS_SECRET: z.string({ error: 'JWT_ACCESS_SECRET is required' }),
   JWT_REFRESH_SECRET: z.string({ error: 'JWT_REFRESH_SECRET is required' }),

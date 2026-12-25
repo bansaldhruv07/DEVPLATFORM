@@ -298,3 +298,39 @@ export interface Analysis extends AnalysisSummary {
   sources: Array<{ path: string; startLine: number; endLine: number }>;
   model?: string;
 }
+
+// ── Background jobs and notifications ──────────────────────────────────────
+export type JobStatus = 'queued' | 'running' | 'retrying' | 'succeeded' | 'failed';
+
+export interface JobRun {
+  id: string;
+  indexId: string;
+  repository: string;
+  trigger: 'manual' | 'retry';
+  status: JobStatus;
+  attempts: number;
+  maxAttempts: number;
+  startedAt?: string;
+  finishedAt?: string;
+  durationMs?: number;
+  error?: string;
+  result?: { files?: number; chunks?: number; reusedFiles?: number };
+  createdAt: string;
+  /** Only returned when one job is opened. */
+  log?: Array<{ at: string; level: 'info' | 'warn' | 'error'; message: string }>;
+}
+
+export interface JobList {
+  jobs: JobRun[];
+  stats: { total: number; succeeded: number; failed: number; active: number; medianMs: number | null };
+}
+
+export interface AppNotification {
+  id: string;
+  tone: 'good' | 'bad' | 'info';
+  title: string;
+  body?: string;
+  link?: string;
+  read: boolean;
+  createdAt: string;
+}

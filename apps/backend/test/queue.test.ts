@@ -10,6 +10,8 @@ import { loadEnv } from '../src/config/env';
 import { connectRedis, queueConnection } from '../src/config/redis';
 import { createBullQueue } from '../src/queue/indexQueue';
 import { Attempt, IndexError } from '../src/rag/indexer';
+import { silentRealtime } from '../src/realtime/events';
+import { createRelayPublisher, subscribeRelay } from '../src/realtime/relay';
 import { RedisCache } from '../src/services/cache';
 
 const url = process.env.TEST_REDIS_URL;
@@ -78,6 +80,42 @@ describe('Redis', { skip: url ? false : 'set TEST_REDIS_URL to run' }, () => {
   it('stops after the last attempt', async () => {
     const result = await runJob(() => new Error('still broken'), 2000);
     assert.deepEqual(result.attempts, [1, 2, 3]);
+  });
+
+  it('relays a worker’s events to the process that holds the sockets', async () => {
+    const namespace = `test-${randomUUID()}`;
+    const subscriber = redis.duplicate({ lazyConnect: false, commandTimeout: undefined, maxRetriesPerRequest: null });
+    const received: unknown[] = [];
+    let arrived: () => void;
+    const delivery = new Promise<void>((resolve) => (arrived = resolve));
+    await subscribeRelay(subscriber, namespace, {
+      ...silentRealtime,
+      toUser: (userId, event, payload) => {
+        received.push([userId, event, payload]);
+        arrived();
+      },
+    });
+
+    createRelayPublisher(redis, namespace).toUser('u1', 'index:progress', { progress: 40 });
+    await delivery;
+    assert.deepEqual(received, [['u1', 'index:progress', { progress: 40 }]]);
+    subscriber.disconnect();
+  });
+
+  it('adds jobs without running them when the worker is separate', async () => {
+    const namespace = `test-${randomUUID()}`;
+    let ran = 0;
+    const producer = createBullQueue(jobs, async () => void ran++, namespace, { consume: false });
+    await producer.enqueue('index-9', 'job-9');
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    assert.equal(ran, 0);
+
+    let seen: (value: [string, string | undefined]) => void;
+    const picked = new Promise<[string, string | undefined]>((resolve) => (seen = resolve));
+    const consumer = createBullQueue(jobs, async (id, _attempt, jobId) => seen([id, jobId]), namespace);
+    assert.deepEqual(await picked, ['index-9', 'job-9']);
+    await consumer.close();
+    await producer.close();
   });
 
   it('never repeats a permanent failure', async () => {

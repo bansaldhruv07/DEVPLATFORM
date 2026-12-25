@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import { cx } from '@/lib/format';
@@ -200,6 +201,10 @@ export function Segmented<T extends string>({
 }
 
 // ── Overlay ────────────────────────────────────────────────────────────────
+const never = () => () => {};
+/** False while rendering on the server and during hydration, when there is no body yet. */
+const useInBrowser = () => useSyncExternalStore(never, () => true, () => false);
+
 const FOCUSABLE = 'a[href], button:not(:disabled), input, textarea, select, [tabindex]:not([tabindex="-1"])';
 
 /** A dialog that traps focus, closes on Escape and returns focus when it closes. */
@@ -217,6 +222,7 @@ export function Dialog({
   side?: boolean;
   children: React.ReactNode;
 }) {
+  const inBrowser = useInBrowser();
   const panel = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   useEffect(() => {
@@ -253,7 +259,11 @@ export function Dialog({
     };
   }, [open]);
 
-  return (
+  if (!inBrowser) return null;
+
+  // Rendered on the body: a parent with a filter or transform, such as the blurred
+  // header, would otherwise trap the fixed overlay inside its own box.
+  return createPortal(
     <AnimatePresence>
       {open && (
         <div className={cx('fixed inset-0 z-60 flex', side ? 'justify-end' : 'items-start justify-center p-4 pt-[12vh]')}>
@@ -288,6 +298,7 @@ export function Dialog({
           </motion.div>
         </div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body
   );
 }

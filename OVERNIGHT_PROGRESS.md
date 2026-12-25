@@ -58,4 +58,12 @@
 - Verified: 108/108 backend tests, lint clean, both builds, 7/7 browser checks using real GitHub and Gemini
 - Retrieval ranking is unchanged; the evaluation will be re-run in phase 8
 
-## Phase 6: background jobs and real time — in progress
+## Phase 6: background jobs and real time — complete (verified 26 Dec 2026)
+
+- `worker.ts` runs indexing as its own process; its live events reach the browser through a Redis relay
+- Every run is recorded with attempts, duration and log; Jobs screen with retry; saved and live notifications
+- Fixed: dialogs opened from the blurred header were trapped inside it; live counters restarted from zero
+- Verified: 114/114 backend tests with real Redis, lint clean, both builds, and 27/27 browser checks in one run
+  with the API started with `RUN_WORKER=false` and the worker separate (real GitHub and Gemini)
+- **Not verified:** the Compose `worker` service (no container build here); a separate worker on Render (not configured)
+- Found: GitHub rejects the `GITHUB_TOKEN` in the local `.env`; the app carries on without it

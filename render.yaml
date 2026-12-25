@@ -1,6 +1,8 @@
 # Render Blueprint: the API and its Redis-compatible queue.
 # The database is MongoDB Atlas, and the web app is deployed to Vercel.
 services:
+  # Indexing runs inside this service. To move it out, add a worker service that runs
+  # `npm run start:worker -w apps/backend` with the same variables, and set RUN_WORKER=false here.
   - type: web
     name: devplatform-api
     runtime: node

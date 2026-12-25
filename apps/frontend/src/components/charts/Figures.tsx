@@ -3,10 +3,11 @@
 import { useEffect, useRef } from 'react';
 import { animate, motion, useReducedMotion } from 'framer-motion';
 
-/** A number that counts up when it first appears. */
+/** A number that counts up when it first appears, and from its old value when it changes. */
 export function Ticker({ value, format = (n) => Math.round(n).toLocaleString('en') }: { value: number; format?: (n: number) => string }) {
   const node = useRef<HTMLSpanElement>(null);
   const still = useReducedMotion();
+  const shown = useRef(0);
   const render = useRef(format);
   useEffect(() => {
     render.current = format;
@@ -15,13 +16,17 @@ export function Ticker({ value, format = (n) => Math.round(n).toLocaleString('en
   useEffect(() => {
     if (!node.current) return;
     if (still) {
+      shown.current = value;
       node.current.textContent = render.current(value);
       return;
     }
-    const controls = animate(0, value, {
+    const controls = animate(shown.current, value, {
       duration: 0.9,
       ease: 'easeOut',
-      onUpdate: (n) => node.current && (node.current.textContent = render.current(n)),
+      onUpdate: (n) => {
+        shown.current = n;
+        if (node.current) node.current.textContent = render.current(n);
+      },
     });
     return () => controls.stop();
   }, [value, still]);

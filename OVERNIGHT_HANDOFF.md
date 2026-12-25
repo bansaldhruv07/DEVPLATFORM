@@ -4,9 +4,10 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 6. Next action: `src/worker.ts` entry point (run the queue in its own process), a `JobRun`
-  collection with attempts, duration and log, a jobs screen with retry, and saved notifications.
-  Browser checks: start API on 5055 and web on 3055, then `WEB=http://localhost:3055 npm run e2e`.
+- Current phase: 7. Next action: an activity feed endpoint built from existing records (tasks, jobs, analyses,
+  reviews, repositories), shown on the dashboard with repository activity, recent analyses and job statistics.
+  Browser checks: start API on 5055 (`RUN_WORKER=false`), `node dist/worker.js` with the same variables, web on
+  3055, then `WEB=http://localhost:3055 npm run e2e`.
 
 ## Rules in force
 No pushes, deployments, purchases, destructive Git commands or database changes to real data without the

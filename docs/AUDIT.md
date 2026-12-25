@@ -22,8 +22,8 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | D2 | No file, branch or commit browsing | — | 4 | fixed |
 | E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | fixed |
 | E2 | No documentation generation or issue analysis | — | 5 | fixed |
-| F1 | Worker runs inside the API process | `index.ts` | 6 | open |
-| F2 | No job history, logs, durations or notifications | — | 6 | open |
+| F1 | Worker runs inside the API process | `index.ts` | 6 | fixed: `worker.ts`, with `RUN_WORKER=false` on the API |
+| F2 | No job history, logs, durations or notifications | — | 6 | fixed |
 
 Not verified: the live deployment setup, behaviour behind Vercel and Render proxies, browsers other than
 Edge, screen readers, and large repositories.

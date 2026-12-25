@@ -26,7 +26,7 @@ const show = (tone: Toast['tone'], message: string, link?: Toast['link']) => {
 
 export const toast = {
   success: (message: string, link?: Toast['link']) => show('good', message, link),
-  error: (message: string) => show('bad', message),
+  error: (message: string, link?: Toast['link']) => show('bad', message, link),
 };
 
 export function Toaster() {

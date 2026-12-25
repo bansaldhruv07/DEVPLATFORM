@@ -105,6 +105,16 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 | `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
 | `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |
 
+## Jobs and notifications
+
+| Method and path | Result |
+| --- | --- |
+| `GET /jobs` | The last 50 indexing runs and totals: succeeded, failed, active, median duration |
+| `GET /jobs/:id` | One run with its log |
+| `POST /jobs/:id/retry` | Runs a failed job again. `400` if it did not fail, `409` if the repository is busy |
+| `GET /notifications` | The last 30 notifications and the unread count |
+| `POST /notifications/read` | Marks `id` as read, or all of them without one |
+
 ## Data migrations
 
 `npm run migrate -w apps/backend` shows pending changes without writing. Add `-- --apply` to make them, after

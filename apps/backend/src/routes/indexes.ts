@@ -14,6 +14,9 @@ import { User } from '../models/User';
 import { publicIndex } from '../rag/indexer';
 import { chooseStrategy, formatSources, Hit } from '../rag/retriever';
 import { parseRepoUrl } from '../services/github';
+import { createJobRun } from '../services/jobs';
+import { MAX_ATTEMPTS } from '../queue/indexQueue';
+import { JobRun } from '../models/JobRun';
 
 const STALE_JOB_MS = 15 * 60 * 1000;
 
@@ -140,9 +143,11 @@ export const indexRoutes = (deps: Deps) => {
       index.set({ status: 'queued', progress: 0, error: undefined });
       await index.save();
 
+      const job = await createJobRun(index, MAX_ATTEMPTS);
       try {
-        await queue.enqueue(index.id);
+        await queue.enqueue(index.id, job.id);
       } catch {
+        await job.set({ status: 'failed', error: 'The job queue is unavailable', finishedAt: new Date() }).save();
         index.set({ status: 'failed', error: 'The job queue is unavailable.' });
         await index.save();
         throw new AppError(503, 'The job queue is unavailable. Please try again.', 'queue_down');
@@ -161,6 +166,7 @@ export const indexRoutes = (deps: Deps) => {
     const index = await loadIndex(objectId(req.params.indexId), currentUser(req).userId);
     await Chunk.deleteMany({ indexId: index._id });
     await Analysis.deleteMany({ indexId: index._id });
+    await JobRun.deleteMany({ indexId: index._id });
     await index.deleteOne();
     retrievers.forget(index.id);
     res.json({ success: true });

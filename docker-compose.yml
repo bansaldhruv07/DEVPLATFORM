@@ -15,7 +15,7 @@ services:
       dockerfile: apps/backend/Dockerfile
     depends_on: [mongo, redis]
     ports: ['5000:5000']
-    environment:
+    environment: &backend-environment
       # "development" so that cookies work over plain http on localhost.
       NODE_ENV: development
       MONGODB_URI: mongodb://mongo:27017/devplatform
@@ -25,6 +25,16 @@ services:
       JWT_REFRESH_SECRET: local-refresh-secret-change-me
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Indexing runs in the worker service below, not inside the API.
+      RUN_WORKER: 'false'
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/backend/Dockerfile
+    command: node apps/backend/dist/worker.js
+    depends_on: [mongo, redis]
+    environment: *backend-environment
 
   web:
     build:

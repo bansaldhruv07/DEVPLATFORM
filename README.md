@@ -13,6 +13,7 @@ real-time team board.
 | **Ask codebase** | Retrieval-augmented answers over a repository. Streams as it is written. Each citation opens the exact lines, linked to the indexed commit. A "retrieval trace" shows why each source was chosen. |
 | **PR review** | Takes a pull request link or a diff and returns structured findings ranked by severity, drawn on the diff. Findings that point at a line the diff does not contain are discarded. |
 | **AI planner** | Turns a goal into tasks with acceptance criteria and estimates, grounded in an indexed repository. Only retrieved file paths are kept. |
+| **Jobs and notifications** | Every indexing run with its attempts, duration and log, a retry for failures, and live notifications. |
 | **Board** | Drag with mouse, touch or keyboard. Live updates, presence, invite links and membership-based access. |
 | **Repo health** | A transparent score out of 100 from GitHub data, commit activity, languages and an optional AI assessment. |
 | **Explain and debug** | Streamed explanations and fixes for pasted code. |
@@ -48,7 +49,8 @@ flowchart LR
   B <-->|Socket.IO| A
   A --> M[(MongoDB)]
   A --> R[(Redis<br/>cache, limits, BullMQ)]
-  R --> W[Index worker]
+  R -->|jobs| W[Index worker]
+  W -->|progress| A
   W --> M
   A --> G[GitHub API]
   W --> G
@@ -67,7 +69,8 @@ turn `[n]` into links to those sources.
 - **Sessions:** 15-minute access tokens held in memory; a `HttpOnly`, `SameSite=Lax` refresh cookie, first-party
   through a Next.js rewrite. Refresh tokens rotate on every use, a reused one ends the session, and each session
   has a hard 30-day limit. Users can sign out one device or all of them.
-- **Jobs:** temporary failures are retried with growing delays; permanent ones (not found, no source files) are not.
+- **Jobs:** temporary failures are retried with growing delays; permanent ones (not found, no source files) are
+  not. The worker runs inside the API or as its own process, which sends live progress back through Redis.
 - **Production guard:** the API refuses to start without Redis, with short or identical JWT secrets, or with a
   non-https `CLIENT_URL`. `/health` reports liveness and `/ready` includes Redis.
 - **Authorisation:** every board, task, index and review query is scoped to the signed-in user. Strangers get `404`.
@@ -92,6 +95,9 @@ npm run dev:backend     # http://localhost:5000
 npm run dev:frontend    # http://localhost:3000   (second terminal)
 ```
 
+To run indexing in its own process (needs Redis): set `RUN_WORKER=false` for the API, then
+`npm run worker -w apps/backend`.
+
 With Docker instead: put `GEMINI_API_KEY` in a root `.env`, then `docker compose up --build`.
 
 | Command | Purpose |
@@ -101,7 +107,7 @@ With Docker instead: put `GEMINI_API_KEY` in a root `.env`, then `docker compose
 | `npm run build` | Production builds |
 | `npm run eval` | Retrieval evaluation (needs `GEMINI_API_KEY`) |
 
-Set `TEST_REDIS_URL` to also run the Redis queue test.
+Set `TEST_REDIS_URL` to also run the Redis queue and relay tests.
 
 ## Deploy
 
@@ -115,6 +121,7 @@ Set `TEST_REDIS_URL` to also run the Redis queue test.
 ## Known limitations
 
 - Vector search runs in the API process. Beyond roughly ten thousand chunks it should move to a vector index.
-- Only public repositories, capped at 150 files and 400 chunks per index.
+- Indexes are capped at 150 files and 400 chunks. Private repositories need the person's own GitHub connection,
+  which has not yet been tested against GitHub.
 - Gemini's free tier limits embeddings to 100 per minute, so large repositories take a few minutes.
 - Socket.IO presence assumes a single API instance; scaling out needs the Redis adapter.

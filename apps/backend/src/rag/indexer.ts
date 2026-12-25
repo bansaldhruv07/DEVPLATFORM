@@ -24,6 +24,8 @@ export interface IndexerDeps {
   realtime: Realtime;
   /** Overridable so tests do not really wait for quota windows. */
   wait?: (ms: number) => Promise<unknown>;
+  /** Human-readable progress, kept with the job's history. */
+  log?: (message: string, level?: 'info' | 'warn') => Promise<unknown>;
 }
 
 export interface Attempt {
@@ -73,7 +75,7 @@ export const runIndex = async (
   deps: IndexerDeps,
   attempt: Attempt = { number: 1, max: 1 }
 ): Promise<void> => {
-  const { env, ai, realtime, wait = sleep } = deps;
+  const { env, ai, realtime, wait = sleep, log = async () => {} } = deps;
   const index = await RepoIndex.findById(indexId);
   if (!index) return; // Deleted while waiting in the queue.
 
@@ -99,6 +101,7 @@ export const runIndex = async (
     const files = tree.filter((e) => e.type === 'blob' && isIndexable(e.path, e.size));
     files.sort((a, b) => filePriority(a.path) - filePriority(b.path) || a.path.localeCompare(b.path));
     const selected = files.slice(0, env.INDEX_MAX_FILES);
+    await log(`Commit ${sha.slice(0, 7)}: ${selected.length} of ${files.length} supported files selected`);
 
     if (selected.length === 0) {
       throw new AppError(422, 'No supported source files were found in this repository.');
@@ -162,6 +165,7 @@ export const runIndex = async (
     if (chunks.length === 0) {
       throw new AppError(422, 'Could not read any source files from this repository.');
     }
+    await log(`${chunks.length} pieces of code; ${reused} unchanged files reused`);
 
     await report('embedding', 50);
 
@@ -175,12 +179,14 @@ export const runIndex = async (
     const known = new Map(previous.map((chunk) => [chunk.hash, chunk.embedding]));
 
     const missing = inputs.flatMap((_, i) => (known.has(hashes[i]) ? [] : [i]));
+    await log(`Embedding ${missing.length} new pieces`);
     const startedAt = Date.now();
     const { vectors, failure } = await embedAll({
       embed: (batch) => ai.embed(batch, 'document'),
       texts: missing.map((i) => inputs[i]),
       wait: async (ms) => {
         index.waiting = true;
+        await log(`Waiting ${Math.round(ms / 1000)}s for the AI rate limit`, 'warn');
         await report('embedding', index.progress);
         await wait(ms);
         index.waiting = false;
@@ -190,7 +196,10 @@ export const runIndex = async (
     vectors.forEach((vector, n) => known.set(hashes[missing[n]], vector));
 
     // Keyword search still works, so a failing embedding API does not fail the index.
-    if (failure) logger.warn('Embedding incomplete', { indexId, error: failure.message });
+    if (failure) {
+      logger.warn('Embedding incomplete', { indexId, error: failure.message });
+      await log(`Some pieces could not be embedded: ${failure.message}`, 'warn');
+    }
 
     if (missing.length) {
       await AiUsage.create({

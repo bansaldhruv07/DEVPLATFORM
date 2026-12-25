@@ -44,9 +44,9 @@ Check: re-indexing an unchanged repository downloads and embeds nothing new.
 
 ## Phase 6: background jobs and real time
 Check: the worker runs as its own process; every job shows attempts, duration and log.
-- [ ] Separate worker entry point (F1)
-- [ ] Job history with logs and retry (F2)
-- [ ] Notifications over sockets
+- [x] Separate worker entry point (F1)
+- [x] Job history with logs and retry (F2)
+- [x] Notifications over sockets
 
 ## Phase 7: developer productivity
 Check: a new account sees real activity after its first actions.
@@ -59,6 +59,7 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] Proxy hop check instructions (A6); no deployment without permission
 
 ## Deferred (needs the owner or a later decision)
+- [ ] Replace the rejected `GITHUB_TOKEN` in `apps/backend/.env`
 - [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
 - [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)

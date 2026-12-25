@@ -2,6 +2,8 @@ import { AiUsage } from '../models/AiUsage';
 import { Analysis } from '../models/Analysis';
 import { Board } from '../models/Board';
 import { Chunk } from '../models/Chunk';
+import { JobRun } from '../models/JobRun';
+import { Notification } from '../models/Notification';
 import { RepoIndex } from '../models/RepoIndex';
 import { Repository } from '../models/Repository';
 import { Review } from '../models/Review';
@@ -46,6 +48,8 @@ export const deleteAccount = async (userId: string) => {
   await Promise.all([
     RepoIndex.deleteMany({ userId }),
     Analysis.deleteMany({ userId }),
+    JobRun.deleteMany({ userId }),
+    Notification.deleteMany({ userId }),
     Repository.deleteMany({ userId }),
     Review.deleteMany({ userId }),
     AiUsage.deleteMany({ userId }),
