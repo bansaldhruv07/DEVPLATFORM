@@ -4,8 +4,9 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 3. Next action: settings page (`apps/frontend/src/app/dashboard/settings`), board member
-  management in the interface, then design refinements. Browser checks: `WEB=http://localhost:3055 npm run e2e`.
+- Current phase: 4. Next action: repository browser (GitHub client methods, `routes/repositories.ts`,
+  `/dashboard/repositories`), then GitHub sign-in that stays off until OAuth credentials exist.
+  Browser checks: start API on 5055 and web on 3055, then `WEB=http://localhost:3055 npm run e2e`.
 
 ## Rules in force
 No pushes, deployments, purchases, destructive Git commands or database changes to real data without the

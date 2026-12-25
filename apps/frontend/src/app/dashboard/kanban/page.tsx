@@ -1,14 +1,16 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Link2, Plus } from 'lucide-react';
+import { Plus, Users } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
-import { cx, initials, shortDate } from '@/lib/format';
+import { cx, initials } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
 import type { Board } from '@/lib/types';
 import { BoardPicker } from '@/components/board/BoardPicker';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
+import { ShareDialog } from '@/components/board/ShareDialog';
 import { TaskEditor } from '@/components/board/TaskEditor';
 import { useBoard } from '@/components/board/useBoard';
 import { Button, Dialog, ErrorNote, Field, PageHeader, Skeleton, inputClass } from '@/components/ui';
@@ -19,9 +21,26 @@ const param = (name: string) =>
   typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name);
 
 export default function BoardPage() {
+  // Reading the query string needs a Suspense boundary for static rendering.
+  return (
+    <Suspense>
+      <BoardScreen />
+    </Suspense>
+  );
+}
+
+function BoardScreen() {
+  const requested = useSearchParams().get('board');
   const me = useAuth((s) => s.user)!;
   const boards = useResource<Board[]>('/boards');
-  const [chosen, setChosen] = useState<string | null>(() => param('board'));
+  const [chosen, setChosen] = useState<string | null>(requested);
+  // Choosing a board from the command palette changes only the query string.
+  const [seen, setSeen] = useState(requested);
+  if (requested !== seen) {
+    setSeen(requested);
+    if (requested) setChosen(requested);
+  }
+  const [sharing, setSharing] = useState(false);
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
@@ -53,26 +72,6 @@ export default function BoardPage() {
 
   const canEdit = board.contents !== null && board.contents.board.role !== 'viewer';
 
-  const invite = async () => {
-    const current = board.contents?.board;
-    if (!current) return;
-    try {
-      // Reuse the active link; make a new one only if there is none.
-      const active =
-        current.invite ?? (await post<Board>(`/boards/${current.id}/invite`, { role: 'editor' })).invite!;
-      const link = `${window.location.origin}/dashboard/kanban?invite=${active.code}`;
-      try {
-        await navigator.clipboard.writeText(link);
-        toast.success(`Invite link copied. It adds people as ${active.role}s until ${shortDate(active.expiresAt)}.`);
-      } catch {
-        toast.success(`Invite link: ${link}`);
-      }
-      void board.load();
-    } catch (error) {
-      toast.error(errorMessage(error));
-    }
-  };
-
   const createBoard = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!name.trim()) return;
@@ -101,9 +100,9 @@ export default function BoardPage() {
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-3.5" aria-hidden /> New board
             </Button>
-            {board.contents?.board.isOwner && (
-              <Button size="sm" variant="primary" onClick={invite}>
-                <Link2 className="size-3.5" aria-hidden /> Invite
+            {board.contents && (
+              <Button size="sm" variant={board.contents.board.isOwner ? 'primary' : 'secondary'} onClick={() => setSharing(true)}>
+                <Users className="size-3.5" aria-hidden /> {board.contents.board.isOwner ? 'Share' : 'Members'}
               </Button>
             )}
           </>
@@ -200,6 +199,26 @@ export default function BoardPage() {
           />
         )}
       </Dialog>
+
+      {board.contents && (
+        <ShareDialog
+          key={board.contents.board.id}
+          open={sharing}
+          onClose={() => setSharing(false)}
+          board={board.contents.board}
+          members={board.contents.members}
+          myId={me.id}
+          onChanged={() => {
+            void board.load();
+            boards.reload();
+          }}
+          onGone={() => {
+            setSharing(false);
+            setChosen(null);
+            boards.reload();
+          }}
+        />
+      )}
 
       <Dialog open={creating} onClose={() => setCreating(false)} title="New board">
         <form onSubmit={createBoard} className="space-y-4">

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { ArrowUp, FileSearch, MessagesSquare, Square } from 'lucide-react';
 import { useStream } from '@/lib/stream';
@@ -31,8 +32,22 @@ const STARTERS = [
 const isWide = () => window.matchMedia('(min-width: 80rem)').matches;
 
 export default function AskPage() {
+  return (
+    <Suspense>
+      <AskScreen />
+    </Suspense>
+  );
+}
+
+function AskScreen() {
+  const requested = useSearchParams().get('repo');
   const { indexes, loading, error: loadError, reload, add, remove } = useIndexes();
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<string | null>(requested);
+  const [seen, setSeen] = useState(requested);
+  if (requested !== seen) {
+    setSeen(requested);
+    if (requested) setChosen(requested);
+  }
   const [threads, setThreads] = useState<Record<string, Exchange[]>>({});
   const [question, setQuestion] = useState('');
   const [focus, setFocus] = useState<{ exchange: number; source: number | null } | null>(null);

@@ -1,24 +1,26 @@
 import {
-  ChartColumn, Code2, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, SquareKanban,
+  ChartColumn, Code2, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, Settings, SquareKanban,
 } from 'lucide-react';
 
+/** `key` is the second keystroke of the "G then …" shortcut. */
 export const NAV = [
   {
     section: 'Workspace',
     items: [
-      { href: '/dashboard', label: 'Overview', icon: LayoutGrid, keywords: 'home start' },
-      { href: '/dashboard/ask', label: 'Ask codebase', icon: MessagesSquare, keywords: 'chat search rag question repository' },
-      { href: '/dashboard/review', label: 'PR review', icon: GitPullRequest, keywords: 'pull request diff code review' },
-      { href: '/dashboard/planner', label: 'Planner', icon: ListChecks, keywords: 'plan tasks goal sprint' },
-      { href: '/dashboard/kanban', label: 'Board', icon: SquareKanban, keywords: 'kanban tasks team' },
+      { href: '/dashboard', label: 'Overview', icon: LayoutGrid, key: 'o', keywords: 'home start' },
+      { href: '/dashboard/ask', label: 'Ask codebase', icon: MessagesSquare, key: 'a', keywords: 'chat search rag question repository' },
+      { href: '/dashboard/review', label: 'PR review', icon: GitPullRequest, key: 'r', keywords: 'pull request diff code review' },
+      { href: '/dashboard/planner', label: 'Planner', icon: ListChecks, key: 'p', keywords: 'plan tasks goal sprint' },
+      { href: '/dashboard/kanban', label: 'Board', icon: SquareKanban, key: 'b', keywords: 'kanban tasks team' },
     ],
   },
   {
     section: 'Tools',
     items: [
-      { href: '/dashboard/repos', label: 'Repo health', icon: HeartPulse, keywords: 'score analyze github' },
-      { href: '/dashboard/explain', label: 'Explain & debug', icon: Code2, keywords: 'code error fix' },
-      { href: '/dashboard/analytics', label: 'Insights', icon: ChartColumn, keywords: 'analytics usage tokens latency metrics' },
+      { href: '/dashboard/repos', label: 'Repo health', icon: HeartPulse, key: 'h', keywords: 'score analyze github' },
+      { href: '/dashboard/explain', label: 'Explain & debug', icon: Code2, key: 'e', keywords: 'code error fix' },
+      { href: '/dashboard/analytics', label: 'Insights', icon: ChartColumn, key: 'i', keywords: 'analytics usage tokens latency metrics' },
+      { href: '/dashboard/settings', label: 'Settings', icon: Settings, key: 's', keywords: 'account profile password theme sessions devices' },
     ],
   },
 ] as const;

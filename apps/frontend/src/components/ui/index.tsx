@@ -144,6 +144,10 @@ export function PageHeader({
   children?: React.ReactNode;
   actions?: React.ReactNode;
 }) {
+  useEffect(() => {
+    document.title = `${title} · DevPlatform`;
+  }, [title]);
+
   return (
     <header className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
       <div className="min-w-0">

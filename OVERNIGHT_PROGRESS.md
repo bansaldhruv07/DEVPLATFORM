@@ -33,4 +33,13 @@
 - Verified: lint clean, 88/88 tests with real Redis, both builds, 7/7 browser checks
 - The migration was dry-run on the real database (1 legacy task found) and **not applied**
 
-## Phase 3: frontend redesign and functionality — in progress
+## Phase 3: frontend redesign and functionality — complete (verified 26 Dec 2026)
+
+- Settings: profile, theme (system, light, dark), password, signed-in devices, account deletion
+- Board sharing panel: invite links by role, member roles, remove, leave, rename, delete
+- "G then letter" shortcuts with a help list; command palette opens boards and repositories
+- Error boundary per screen; browser tab titles follow the screen
+- Accessibility: fixed text colours below 4.5:1 contrast; read-only cards are no longer announced as disabled
+- Verified: lint clean, both builds, 15/15 browser checks with no console errors, no sideways scroll on a phone
+
+## Phase 4: GitHub and repository management — in progress

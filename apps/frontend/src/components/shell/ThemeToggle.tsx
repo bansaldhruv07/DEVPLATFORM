@@ -1,21 +1,9 @@
 'use client';
 
 import { Moon, Sun } from 'lucide-react';
+import { toggleTheme } from '@/lib/theme';
 
-export const toggleTheme = () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  const apply = () => (document.documentElement.dataset.theme = next);
-
-  // A cross-fade where the browser supports it.
-  if ('startViewTransition' in document) document.startViewTransition(apply);
-  else apply();
-
-  try {
-    localStorage.setItem('theme', next);
-  } catch {
-    // The choice simply will not be remembered.
-  }
-};
+export { toggleTheme };
 
 export function ThemeToggle() {
   return (

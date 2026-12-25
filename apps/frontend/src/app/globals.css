@@ -13,7 +13,7 @@
   --sunken: #e4e7ec;
   --ink: #10131a;
   --ink-2: #454c5c;
-  --ink-3: #6b7386;
+  --ink-3: #596072;
   --rule: #d6dae3;
   --rule-strong: #b4bbca;
   --cobalt: #2440e6;
@@ -34,7 +34,7 @@
   --shadow: 0 1px 2px rgb(16 19 26 / 0.05), 0 8px 24px -16px rgb(16 19 26 / 0.18);
   --code-keyword: #2440e6;
   --code-string: #0b7a52;
-  --code-comment: #7a8294;
+  --code-comment: #596072;
   --code-number: #b53c06;
   --code-function: #7a1fa2;
 }
@@ -68,7 +68,7 @@
   --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 12px 32px -18px rgb(0 0 0 / 0.8);
   --code-keyword: #8fa0ff;
   --code-string: #6fd6a9;
-  --code-comment: #6e768c;
+  --code-comment: #7f879c;
   --code-number: #ff9f73;
   --code-function: #d69cf0;
 }

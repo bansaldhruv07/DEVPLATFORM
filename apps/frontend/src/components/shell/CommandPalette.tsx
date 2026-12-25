@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CornerDownLeft, LogOut, Search, SunMoon } from 'lucide-react';
+import { CornerDownLeft, LogOut, MessagesSquare, Search, SquareKanban, SunMoon } from 'lucide-react';
 import { auth, errorMessage } from '@/lib/api';
 import { cx } from '@/lib/format';
+import { useResource } from '@/lib/hooks';
+import type { Board, RepoIndex } from '@/lib/types';
 import { Dialog } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 import { PAGES } from './nav';
@@ -15,6 +17,9 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
   const router = useRouter();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
+  // Loaded only while the palette is open.
+  const { data: boards } = useResource<Board[]>(open ? '/boards' : null);
+  const { data: repos } = useResource<RepoIndex[]>(open ? '/indexes' : null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -37,12 +42,26 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
         icon: page.icon,
         run: () => router.push(page.href),
       })),
+      ...(boards ?? []).map((board) => ({
+        label: `Board: ${board.name}`,
+        keywords: 'open board kanban',
+        icon: SquareKanban,
+        run: () => router.push(`/dashboard/kanban?board=${board.id}`),
+      })),
+      ...(repos ?? [])
+        .filter((repo) => repo.status === 'ready')
+        .map((repo) => ({
+          label: `Ask: ${repo.owner}/${repo.repo}`,
+          keywords: 'repository question',
+          icon: MessagesSquare,
+          run: () => router.push(`/dashboard/ask?repo=${repo.id}`),
+        })),
       { label: 'Switch theme', keywords: 'dark light mode', icon: SunMoon, run: toggleTheme },
       { label: 'Sign out', keywords: 'logout leave', icon: LogOut, run: () => void auth.logout().catch((e) => toast.error(errorMessage(e))) },
     ];
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     return all.filter((c) => words.every((w) => `${c.label} ${c.keywords}`.toLowerCase().includes(w)));
-  }, [query, router]);
+  }, [query, router, boards, repos]);
 
   const run = (index: number) => {
     const command = commands[index];
@@ -74,7 +93,7 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
           className="h-11 w-full rounded-md border border-rule-strong bg-raised pl-10 pr-3 text-sm outline-none focus:border-cobalt"
         />
       </div>
-      <ul role="listbox" aria-label="Results">
+      <ul role="listbox" aria-label="Results" className="max-h-[45vh] overflow-y-auto">
         {commands.map((command, i) => (
           <li key={command.label} role="option" aria-selected={i === selected}>
             <button

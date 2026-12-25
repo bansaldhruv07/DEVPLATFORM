@@ -25,10 +25,10 @@ Check: a viewer cannot edit; deleting an account removes its data; migration has
 
 ## Phase 3: frontend redesign and functionality
 Check: browser tests in the repository pass; keyboard walkthrough works; no phone overflow.
-- [ ] Design refinements and shared page patterns
-- [ ] Settings: sessions, password, account, theme
-- [ ] Board roles and invites in the interface
-- [ ] Browser tests committed (C2)
+- [x] Design refinements and shared page patterns
+- [x] Settings: sessions, password, account, theme
+- [x] Board roles and invites in the interface
+- [x] Browser tests committed (C2)
 
 ## Phase 4: GitHub and repository management
 Check: browse a public repository's files, README, branches and commits from the interface.

@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/Toaster';
 import { CommandPalette } from './CommandPalette';
 import { Logo, Mark } from './Logo';
 import { NAV } from './nav';
+import { Shortcuts } from './Shortcuts';
 import { ThemeToggle } from './ThemeToggle';
 
 function Navigation({ onNavigate }: { onNavigate?: () => void }) {
@@ -164,6 +165,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </motion.main>
 
       <CommandPalette open={palette} setOpen={setPalette} />
+      <Shortcuts />
       <Dialog open={menu} onClose={() => setMenu(false)} title="Menu" side>
         <div className="space-y-6">
           <Navigation onNavigate={() => setMenu(false)} />

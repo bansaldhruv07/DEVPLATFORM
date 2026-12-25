@@ -27,9 +27,12 @@ export default async function boards({ newUser, step, shot }) {
   });
 
   await step('invited editor sees live changes and presence', b, async () => {
-    await a.getByRole('button', { name: 'Invite' }).click();
+    await a.getByRole('button', { name: 'Share' }).click();
+    const share = a.getByRole('dialog', { name: 'Share board' });
+    await share.getByRole('button', { name: /new link|Create link/ }).click();
     await a.getByText(/Invite link copied/).waitFor();
     const link = await a.evaluate(() => navigator.clipboard.readText());
+    await a.keyboard.press('Escape');
     await register(b, 'Grace Hopper');
     await b.goto(link, { waitUntil: 'networkidle' });
     await b.getByRole('heading', { name: 'Launch sprint' }).waitFor();
@@ -44,28 +47,32 @@ export default async function boards({ newUser, step, shot }) {
   });
 
   await step('a viewer cannot change the board', b, async () => {
-    // Change the role through the API, as the owner.
-    const api = await a.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).find((n) => n.includes('/api/v1/boards/')));
-    const origin = new URL(api).origin;
-    const session = await (await a.request.post(new URL('/api/v1/auth/refresh', a.url()).href)).json();
-    const headers = { Authorization: `Bearer ${session.data.accessToken}` };
-    const boardId = (await (await a.request.get(`${origin}/api/v1/boards`, { headers })).json()).data[0].id;
-    const members = (await (await a.request.get(`${origin}/api/v1/boards/${boardId}`, { headers })).json()).data.members;
-    const guestId = members.find((m) => m.name === 'Grace Hopper').userId;
-    const changed = await a.request.patch(`${origin}/api/v1/boards/${boardId}/members/${guestId}`, {
-      headers,
-      data: { role: 'viewer' },
-    });
-    expect(changed.ok(), 'role change failed');
+    await a.getByRole('button', { name: 'Share' }).click();
+    await a.getByRole('dialog', { name: 'Share board' }).getByLabel('Role of Grace Hopper').selectOption('viewer');
+    await a.getByText('Role updated.').waitFor();
+    // The list must show the new role once it refreshes, not snap back to the old one.
+    const role = a.getByRole('dialog', { name: 'Share board' }).getByLabel('Role of Grace Hopper');
+    await a.waitForTimeout(1200);
+    expect((await role.inputValue()) === 'viewer', `list shows ${await role.inputValue()}`);
+    await shot(a, 'board-share');
+    await a.keyboard.press('Escape');
 
     await b.getByText('You can view this board.').waitFor({ timeout: 8000 });
     expect((await b.getByRole('button', { name: 'Add task' }).count()) === 0, 'viewer still sees Add task');
-    expect((await b.getByRole('button', { name: 'Invite' }).count()) === 0, 'viewer sees Invite');
+    expect((await b.getByRole('button', { name: 'Share' }).count()) === 0, 'viewer sees Share');
     await b.getByText('Added by the guest').click();
     await b.getByRole('dialog', { name: 'Task' }).waitFor();
     expect((await b.getByRole('button', { name: 'Save changes' }).count()) === 0, 'viewer can edit a task');
     await shot(b, 'board-viewer');
     await b.keyboard.press('Escape');
+  });
+
+  await step('a removed member loses access', b, async () => {
+    await a.getByRole('button', { name: 'Share' }).click();
+    await a.getByRole('dialog', { name: 'Share board' }).getByRole('button', { name: 'Remove Grace Hopper' }).click();
+    await a.getByText('Grace Hopper was removed.').waitFor();
+    await a.keyboard.press('Escape');
+    await b.getByText('Board not found').waitFor({ timeout: 8000 });
   });
 
   await owner.context.close();
