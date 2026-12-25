@@ -101,6 +101,7 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 | `POST /repos/health` | `url` |
 | `POST /repos/summary` (stream) | `url` |
 | `GET /insights` | |
+| `GET /activity` | The 20 most recent things that happened: repositories, index runs, analyses, reviews, tasks |
 | `GET /analyses`, `GET, DELETE /analyses/:id` | |
 | `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
 | `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |

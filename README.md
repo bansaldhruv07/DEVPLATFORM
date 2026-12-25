@@ -14,6 +14,7 @@ real-time team board.
 | **PR review** | Takes a pull request link or a diff and returns structured findings ranked by severity, drawn on the diff. Findings that point at a line the diff does not contain are discarded. |
 | **AI planner** | Turns a goal into tasks with acceptance criteria and estimates, grounded in an indexed repository. Only retrieved file paths are kept. |
 | **Jobs and notifications** | Every indexing run with its attempts, duration and log, a retry for failures, and live notifications. |
+| **Overview** | A feed of what happened, job totals, recent analyses and the latest commits of connected repositories. |
 | **Board** | Drag with mouse, touch or keyboard. Live updates, presence, invite links and membership-based access. |
 | **Repo health** | A transparent score out of 100 from GitHub data, commit activity, languages and an optional AI assessment. |
 | **Explain and debug** | Streamed explanations and fixes for pasted code. |

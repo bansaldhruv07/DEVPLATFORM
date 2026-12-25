@@ -8,6 +8,7 @@ import type { Deps } from './deps';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
 import { accountRoutes } from './routes/account';
+import { activityRoutes } from './routes/activity';
 import { analysisRoutes } from './routes/analyses';
 import { assistRoutes } from './routes/assist';
 import { authRoutes } from './routes/auth';
@@ -71,6 +72,7 @@ export const createApp = (deps: Deps) => {
   // These routers define their own full paths and authenticate per request.
   api.use(scoped(['/boards', '/tasks'], boardRoutes(deps)));
   api.use(scoped(['/code', '/planner'], assistRoutes(deps)));
+  api.use(activityRoutes(deps));
   api.use(insightRoutes(deps));
   app.use('/api/v1', api);
 

@@ -16,7 +16,7 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | B2 | No account deletion or password change | `routes/auth.ts` | 2 | fixed |
 | B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | fixed |
 | B4 | One legacy task uses string ids and is invisible | database | 2 | migration written and dry-run; not applied, needs approval |
-| C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | settings done; repository browser (phase 4) and activity feed (phase 7) open |
+| C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | fixed: settings (phase 3), repository browser (phase 4), activity feed (phase 7) |
 | C2 | No browser tests in the repository | — | 3 | fixed: `npm run e2e` |
 | D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | implemented and tested with a fake GitHub; live use needs OAuth credentials |
 | D2 | No file, branch or commit browsing | — | 4 | fixed |

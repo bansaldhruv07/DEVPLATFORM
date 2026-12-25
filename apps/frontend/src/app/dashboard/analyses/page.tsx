@@ -1,9 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Bug, Download, FileText, ListPlus, Square, Trash2 } from 'lucide-react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { api, errorMessage, get, post } from '@/lib/api';
 import { cx, timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
@@ -102,6 +103,16 @@ function IssueResult({ analysis }: { analysis: Analysis }) {
 }
 
 export default function AnalysesPage() {
+  // Reading the query string needs a Suspense boundary for static rendering.
+  return (
+    <Suspense>
+      <AnalysesScreen />
+    </Suspense>
+  );
+}
+
+function AnalysesScreen() {
+  const requested = useSearchParams().get('open');
   const indexes = useResource<RepoIndex[]>('/indexes');
   const history = useResource<AnalysisSummary[]>('/analyses');
   const ready = indexes.data?.filter((i) => i.status === 'ready') ?? [];
@@ -115,6 +126,14 @@ export default function AnalysesPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const stream = useStream();
+
+  // A link from the overview opens one saved analysis.
+  useEffect(() => {
+    if (!requested) return;
+    get<Analysis>(`/analyses/${requested}`)
+      .then(setOpen)
+      .catch((error) => setProblem(errorMessage(error)));
+  }, [requested]);
 
   const show = async (id: string) => {
     setProblem('');

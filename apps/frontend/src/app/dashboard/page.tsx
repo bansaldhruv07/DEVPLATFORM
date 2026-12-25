@@ -3,10 +3,12 @@
 import Link from 'next/link';
 import { motion } from 'framer-motion';
 import { ArrowRight, Check, GitPullRequest, ListChecks, MessagesSquare } from 'lucide-react';
-import { cx, percent, timeAgo } from '@/lib/format';
+import { cx, percent } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
-import { Insights, RepoIndex, STATUS_LABEL } from '@/lib/types';
+import { Insights, RepoIndex } from '@/lib/types';
 import { Stat, Ticker } from '@/components/charts/Figures';
+import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
+import { JobSummary, LatestCommits, RecentAnalyses } from '@/components/dashboard/SidePanels';
 import { Badge, ErrorNote, PageHeader, Skeleton, buttonClass } from '@/components/ui';
 import { useAuth } from '@/store/auth';
 
@@ -115,19 +117,15 @@ export default function OverviewPage() {
           </ul>
         </section>
 
-        <section className="panel p-5">
-          <h2 className="display text-lg">Recent tasks</h2>
-          {insights.loading && <Skeleton className="mt-3 h-20" />}
-          {data?.tasks.recent.length === 0 && <p className="mt-3 text-sm text-ink-2">Your board is empty.</p>}
-          <ul className="mt-2">
-            {data?.tasks.recent.map((task) => (
-              <li key={task.id} className="border-b border-rule py-2.5 last:border-0">
-                <p className="truncate text-sm font-medium">{task.title}</p>
-                <p className="font-mono text-[0.6875rem] text-ink-3">{STATUS_LABEL[task.status]} · {timeAgo(task.updatedAt)}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <JobSummary />
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+        <ActivityFeed className="lg:col-span-2" />
+        <div className="space-y-4">
+          <RecentAnalyses />
+          <LatestCommits />
+        </div>
       </div>
     </>
   );

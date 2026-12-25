@@ -50,8 +50,8 @@ Check: the worker runs as its own process; every job shows attempts, duration an
 
 ## Phase 7: developer productivity
 Check: a new account sees real activity after its first actions.
-- [ ] Activity feed and repository activity on the dashboard
-- [ ] Recent analyses and job statistics
+- [x] Activity feed and repository activity on the dashboard
+- [x] Recent analyses and job statistics
 
 ## Phase 8: QA and deployment readiness
 Check: full browser run passes; container images build if Docker is running; deployment guide is current.

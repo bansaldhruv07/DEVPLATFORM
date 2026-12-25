@@ -67,3 +67,11 @@
   with the API started with `RUN_WORKER=false` and the worker separate (real GitHub and Gemini)
 - **Not verified:** the Compose `worker` service (no container build here); a separate worker on Render (not configured)
 - Found: GitHub rejects the `GITHUB_TOKEN` in the local `.env`; the app carries on without it
+
+## Phase 7: developer productivity — complete (verified 26 Dec 2026)
+
+- Activity feed from real records (repositories, index runs, analyses, reviews, tasks); nothing extra is stored
+- Overview: activity, job totals, recent analyses, latest commits of up to three connected repositories
+- Saved analyses and reviews open directly from a link
+- Verified: 117/117 backend tests, lint clean, both builds, 31/31 browser checks in one run
+  (including: a new account sees its first actions, and the overview fits a phone)

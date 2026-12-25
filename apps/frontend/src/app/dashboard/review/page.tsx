@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, CircleCheck, GitPullRequest, ListPlus, MessageSquare, OctagonAlert, ScanSearch, Trash2 } from 'lucide-react';
 import { api, errorMessage, get, post } from '@/lib/api';
@@ -53,6 +54,16 @@ function Reviewing() {
 }
 
 export default function ReviewPage() {
+  // Reading the query string needs a Suspense boundary for static rendering.
+  return (
+    <Suspense>
+      <ReviewScreen />
+    </Suspense>
+  );
+}
+
+function ReviewScreen() {
+  const requested = useSearchParams().get('open');
   const [mode, setMode] = useState<'url' | 'diff'>('url');
   const [url, setUrl] = useState('');
   const [diff, setDiff] = useState('');
@@ -69,6 +80,14 @@ export default function ReviewPage() {
     setFilter('all');
     setAdded(new Set());
   };
+
+  // A link from the overview opens one saved review.
+  useEffect(() => {
+    if (!requested) return;
+    get<Review>(`/reviews/${requested}`)
+      .then(setReview)
+      .catch((error) => setProblem(errorMessage(error)));
+  }, [requested]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();

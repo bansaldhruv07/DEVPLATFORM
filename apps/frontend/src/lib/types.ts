@@ -334,3 +334,12 @@ export interface AppNotification {
   read: boolean;
   createdAt: string;
 }
+
+export interface Activity {
+  id: string;
+  type: 'repository' | 'indexed' | 'index_failed' | 'analysis' | 'review' | 'task_created' | 'task_completed';
+  title: string;
+  detail?: string;
+  link: string;
+  at: string;
+}

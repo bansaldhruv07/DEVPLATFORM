@@ -4,10 +4,10 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 7. Next action: an activity feed endpoint built from existing records (tasks, jobs, analyses,
-  reviews, repositories), shown on the dashboard with repository activity, recent analyses and job statistics.
-  Browser checks: start API on 5055 (`RUN_WORKER=false`), `node dist/worker.js` with the same variables, web on
-  3055, then `WEB=http://localhost:3055 npm run e2e`.
+- Current phase: 8 (QA and deployment readiness). Phases 0 to 7 are complete and committed.
+  Next: security pass, documentation, proxy hop instructions, container build if Docker is running,
+  retrieval evaluation. Browser checks: API on 5055 (`RUN_WORKER=false`), `node dist/worker.js` with the same
+  variables, web on 3055, then `WEB=http://localhost:3055 npm run e2e`.
 
 ## Rules in force
 No pushes, deployments, purchases, destructive Git commands or database changes to real data without the
