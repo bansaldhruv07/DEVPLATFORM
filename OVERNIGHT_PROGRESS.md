@@ -10,4 +10,17 @@
 - Documents: `docs/ARCHITECTURE.md`, `docs/AUDIT.md`
 - Work branch: `overnight/phase-work`
 
-## Phase 1: backend infrastructure and security — in progress
+## Phase 1: backend infrastructure and security — complete (verified 26 Dec 2026)
+
+- Dependencies: `ws`, `engine.io-client`, `axios` patched; `ioredis` realigned. 3 moderate advisories remain
+  (inside BullMQ 5)
+- Production now refuses to start without Redis, with weak or equal JWT secrets, or with a non-https client URL
+- `/ready` added; auth limits and AI quotas fail closed in production
+- Jobs retry temporary failures with backoff; permanent failures do not; stale jobs are failed at start-up
+- Refresh sessions rotate, detect reuse, expire after 30 days; sign out one device or all
+- Fixed a leaked Redis connection in the queue's `close()`
+- Verified: lint clean, 77/77 tests with a real Redis, both builds, production start refused without Redis,
+  5/5 browser checks (cookie rotation, two tabs, indexing through BullMQ, sign-out revocation)
+- Note: everyone is signed out once, because the token format changed
+
+## Phase 2: database and API architecture — in progress

@@ -13,6 +13,7 @@ const SUGGESTIONS = ['expressjs/cors', 'sindresorhus/p-limit', 'pallets/itsdange
 
 const stageLabel = (index: RepoIndex) => {
   if (index.waiting) return 'Waiting for AI rate limit';
+  if (index.status === 'queued' && index.attempts > 0) return 'Retrying shortly';
   return { queued: 'Queued', fetching: 'Reading files', embedding: 'Embedding', ready: 'Ready', failed: 'Failed' }[
     index.status
   ];

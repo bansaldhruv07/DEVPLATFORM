@@ -299,9 +299,32 @@ describe('configuration', () => {
     assert.throws(() => loadEnv({}), /MONGODB_URI/);
   });
 
+  const deployed = {
+    ...required,
+    NODE_ENV: 'production',
+    CLIENT_URL: 'https://app.example.com/',
+    JWT_ACCESS_SECRET: 'a'.repeat(32),
+    JWT_REFRESH_SECRET: 'b'.repeat(32),
+    REDIS_URL: 'redis://cache:6379',
+  };
+
   it('allows localhost only outside production', () => {
-    const production = loadEnv({ ...required, NODE_ENV: 'production', CLIENT_URL: 'https://app.example.com/' });
-    assert.deepEqual(allowedOrigins(production), ['https://app.example.com']);
+    assert.deepEqual(allowedOrigins(loadEnv(deployed)), ['https://app.example.com']);
+  });
+
+  it('refuses weak or incomplete production settings', () => {
+    const cases: Array<[Record<string, string>, RegExp]> = [
+      [{ REDIS_URL: '' }, /REDIS_URL/],
+      [{ DISABLE_REDIS: 'true' }, /DISABLE_REDIS/],
+      [{ JWT_ACCESS_SECRET: 'short' }, /JWT_ACCESS_SECRET/],
+      [{ JWT_REFRESH_SECRET: 'a'.repeat(32) }, /must differ/],
+      [{ CLIENT_URL: 'http://localhost:3000' }, /CLIENT_URL/],
+      [{ CLIENT_URL: 'http://app.example.com' }, /CLIENT_URL/],
+    ];
+    for (const [change, message] of cases) {
+      assert.throws(() => loadEnv({ ...deployed, ...change }), message, JSON.stringify(change));
+    }
+    assert.doesNotThrow(() => loadEnv({ ...required, NODE_ENV: 'development' }));
   });
 
   it('only switches models for errors another model might avoid', () => {

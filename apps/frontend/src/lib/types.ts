@@ -17,6 +17,8 @@ export interface RepoIndex {
   description: string;
   status: IndexStatus;
   progress: number;
+  /** Which attempt is running, or ran last. */
+  attempts: number;
   waiting: boolean;
   mode: 'hybrid' | 'keyword';
   fileCount: number;

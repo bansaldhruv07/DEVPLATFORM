@@ -65,7 +65,11 @@ turn `[n]` into links to those sources.
 ## Engineering notes
 
 - **Sessions:** 15-minute access tokens held in memory; a `HttpOnly`, `SameSite=Lax` refresh cookie, first-party
-  through a Next.js rewrite; logout revokes every refresh token.
+  through a Next.js rewrite. Refresh tokens rotate on every use, a reused one ends the session, and each session
+  has a hard 30-day limit. Users can sign out one device or all of them.
+- **Jobs:** temporary failures are retried with growing delays; permanent ones (not found, no source files) are not.
+- **Production guard:** the API refuses to start without Redis, with short or identical JWT secrets, or with a
+  non-https `CLIENT_URL`. `/health` reports liveness and `/ready` includes Redis.
 - **Authorisation:** every board, task, index and review query is scoped to the signed-in user. Strangers get `404`.
 - **Input:** strict Zod schemas; unknown fields are rejected.
 - **Abuse:** rate limits, daily AI quotas, a shared ceiling for demo accounts, an exact CORS allow-list.
@@ -114,4 +118,3 @@ Set `TEST_REDIS_URL` to also run the Redis queue test.
 - Only public repositories, capped at 150 files and 400 chunks per index.
 - Gemini's free tier limits embeddings to 100 per minute, so large repositories take a few minutes.
 - Socket.IO presence assumes a single API instance; scaling out needs the Redis adapter.
-- Refresh tokens are revocable but not individually tracked: logging out signs out every device.

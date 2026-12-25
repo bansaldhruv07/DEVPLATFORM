@@ -42,8 +42,9 @@ before(async () => {
   await mongoose.connection.dropDatabase();
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
 
-  queue = createInlineQueue((id) =>
-    runIndex(id, { env, github: fakeGitHub, ai, realtime: silentRealtime })
+  queue = createInlineQueue(
+    (id, attempt) => runIndex(id, { env, github: fakeGitHub, ai, realtime: silentRealtime }, attempt),
+    { retryDelayMs: 1 }
   );
   const app = createApp({
     env, cache, ai, queue,

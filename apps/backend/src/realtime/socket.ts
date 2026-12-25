@@ -113,6 +113,9 @@ export const createSocketServer = (
     toUser: (userId, event, payload) => {
       io.to(userRoom(userId)).emit(event, payload);
     },
+    disconnectUser: (userId) => {
+      io.in(userRoom(userId)).disconnectSockets(true);
+    },
   };
 
   return { io, realtime };

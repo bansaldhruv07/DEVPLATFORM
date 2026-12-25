@@ -47,7 +47,8 @@ Routes receive their services through `deps.ts`, so tests replace GitHub, the mo
 | Repository health | `POST /repos/health`; `POST /repos/summary` (SSE) |
 | Insights | `GET /insights` |
 
-`GET /health` is outside the API prefix.
+Also under `/auth`: `GET /sessions`, `DELETE /sessions/:id` and `POST /logout-all`.
+`GET /health` (liveness) and `GET /ready` (database and cache) are outside the API prefix.
 
 Socket events: the client sends `board:join`, `board:leave` and `task:dragging`. The server sends
 `board:presence`, `task:upsert`, `task:removed`, `task:dragging` and `index:progress`.
@@ -56,7 +57,8 @@ Socket events: the client sends `board:join`, `board:leave` and `task:dragging`.
 
 | Collection | Holds | Notes |
 | --- | --- | --- |
-| `users` | Account and password hash | `tokenVersion` revokes sessions; demo accounts expire by TTL |
+| `users` | Account and password hash | `tokenVersion` revokes all sessions; demo accounts expire by TTL |
+| `sessions` | One per signed-in device | Stores token hashes; rotates on each refresh; absolute expiry |
 | `boards` | Name, owner, members, invite code | Membership is part of every query |
 | `tasks` | Title, status, priority, order | Fractional `order`, so a move writes one document |
 | `repoindexes` | Repository, commit, status, progress | Unique per user and repository |

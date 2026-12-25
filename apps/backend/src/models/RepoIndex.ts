@@ -14,6 +14,8 @@ const repoIndexSchema = new Schema(
     description: { type: String, default: '' },
     status: { type: String, enum: INDEX_STATUSES, default: 'queued' },
     progress: { type: Number, default: 0 },
+    /** Which attempt is running, or ran last. */
+    attempts: { type: Number, default: 0 },
     /** "hybrid" when embeddings exist; "keyword" if the embedding API was unavailable. */
     mode: { type: String, enum: ['hybrid', 'keyword'], default: 'hybrid' },
     fileCount: { type: Number, default: 0 },

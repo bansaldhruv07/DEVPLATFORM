@@ -1,22 +1,33 @@
-import { Queue, Worker } from 'bullmq';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { Queue, UnrecoverableError, Worker } from 'bullmq';
 import type Redis from 'ioredis';
 import logger from '../config/logger';
+import { Attempt, IndexError } from '../rag/indexer';
 
 export interface IndexQueue {
   enqueue(indexId: string): Promise<void>;
   close(): Promise<void>;
 }
 
-type Run = (indexId: string) => Promise<void>;
+type Run = (indexId: string, attempt: Attempt) => Promise<void>;
 
 const NAME = 'repo-index';
 const ENQUEUE_TIMEOUT_MS = 5000;
+export const MAX_ATTEMPTS = 3;
+
+const isPermanent = (error: unknown) => error instanceof IndexError && !error.retryable;
 
 /**
- * Durable queue: a job survives restarts, is retried if the process dies mid-way,
- * and concurrency is capped so several large repositories cannot starve the API.
+ * Durable queue: a job survives restarts, is retried with growing delays when the
+ * failure looks temporary, and concurrency is capped so that several large
+ * repositories cannot starve the API.
  */
-export const createBullQueue = (redis: Redis, run: Run, namespace: string): IndexQueue => {
+export const createBullQueue = (
+  redis: Redis,
+  run: Run,
+  namespace: string,
+  { backoffMs = 5000 }: { backoffMs?: number } = {}
+): IndexQueue => {
   // Jobs refer to documents in one database. Without a prefix per database, another
   // environment sharing this Redis would take the job and find nothing to index.
   const prefix = `bull:${namespace}`;
@@ -24,22 +35,37 @@ export const createBullQueue = (redis: Redis, run: Run, namespace: string): Inde
     connection: redis,
     prefix,
     defaultJobOptions: {
-      attempts: 2,
-      backoff: { type: 'exponential', delay: 5000 },
+      attempts: MAX_ATTEMPTS,
+      backoff: { type: 'exponential', delay: backoffMs },
       removeOnComplete: 50,
       removeOnFail: 50,
     },
   });
 
-  const worker = new Worker<{ indexId: string }>(NAME, (job) => run(job.data.indexId), {
-    // Workers block on Redis, so they need a connection of their own.
-    connection: redis.duplicate(),
-    prefix,
-    concurrency: 2,
-  });
+  // Workers block on Redis, so they need a connection of their own.
+  const workerConnection = redis.duplicate();
+  const worker = new Worker<{ indexId: string }>(
+    NAME,
+    async (job) => {
+      try {
+        await run(job.data.indexId, {
+          number: job.attemptsMade + 1,
+          max: job.opts.attempts ?? 1,
+        });
+      } catch (error) {
+        if (isPermanent(error)) throw new UnrecoverableError((error as Error).message);
+        throw error;
+      }
+    },
+    { connection: workerConnection, prefix, concurrency: 2 }
+  );
 
   worker.on('failed', (job, error) =>
-    logger.error('Index job failed', { indexId: job?.data.indexId, error: error.message })
+    logger.error('Index job failed', {
+      indexId: job?.data.indexId,
+      attempt: job?.attemptsMade,
+      error: error.message,
+    })
   );
 
   return {
@@ -60,21 +86,37 @@ export const createBullQueue = (redis: Redis, run: Run, namespace: string): Inde
     close: async () => {
       await worker.close();
       await queue.close();
+      // BullMQ does not close connections it was handed, so this one is ours to close.
+      await workerConnection.quit().catch(() => workerConnection.disconnect());
     },
   };
 };
 
-/** Runs jobs in this process, one at a time. Used when Redis is not available. */
-export const createInlineQueue = (run: Run): IndexQueue => {
+/** Runs jobs in this process, one at a time, with the same retry rule. Used without Redis. */
+export const createInlineQueue = (
+  run: Run,
+  { retryDelayMs = 5000 }: { retryDelayMs?: number } = {}
+): IndexQueue => {
   let chain: Promise<void> = Promise.resolve();
+
+  const attemptAll = async (indexId: string) => {
+    for (let number = 1; number <= MAX_ATTEMPTS; number++) {
+      try {
+        await run(indexId, { number, max: MAX_ATTEMPTS });
+        return;
+      } catch (error) {
+        if (isPermanent(error) || number === MAX_ATTEMPTS) {
+          logger.error('Index job failed', { indexId, attempt: number, error: (error as Error).message });
+          return;
+        }
+        await sleep(retryDelayMs * number);
+      }
+    }
+  };
 
   return {
     enqueue: async (indexId) => {
-      chain = chain
-        .then(() => run(indexId))
-        .catch((error: Error) => {
-          logger.error('Index job failed', { indexId, error: error.message });
-        });
+      chain = chain.then(() => attemptAll(indexId));
     },
     close: async () => {
       await chain;

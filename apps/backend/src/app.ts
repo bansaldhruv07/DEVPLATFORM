@@ -42,6 +42,18 @@ export const createApp = (deps: Deps) => {
     });
   });
 
+  // Readiness is separate from liveness, so that a Redis outage takes the service
+  // out of rotation without making the platform restart it in a loop.
+  app.get('/ready', async (_req, res) => {
+    const database = isDatabaseConnected();
+    const cache = await deps.cache.ping();
+    res.status(database && cache ? 200 : 503).json({
+      status: database && cache ? 'ready' : 'unavailable',
+      database: database ? 'connected' : 'disconnected',
+      cache: cache ? deps.cache.kind : 'unreachable',
+    });
+  });
+
   const api = express.Router();
   api.use('/auth', authRoutes(deps));
   api.use('/indexes', indexRoutes(deps));

@@ -8,15 +8,16 @@ import { connectDatabase } from './config/database';
 import { allowedOrigins, loadEnv } from './config/env';
 import logger from './config/logger';
 import { connectRedis, hasRedis, queueConnection } from './config/redis';
-import { RepoIndex } from './models/RepoIndex';
 import { createBullQueue, createInlineQueue } from './queue/indexQueue';
-import { runIndex } from './rag/indexer';
+import { Attempt, failStaleIndexes, runIndex } from './rag/indexer';
 import { RetrieverStore } from './rag/store';
 import { Realtime, silentRealtime } from './realtime/events';
 import { createSocketServer } from './realtime/socket';
 import { MemoryCache, RedisCache } from './services/cache';
 import { GitHubClient } from './services/github';
 import { createTokens } from './services/tokens';
+
+const STALE_AFTER_MS = 30 * 60 * 1000;
 
 const main = async () => {
   const env = loadEnv();
@@ -50,21 +51,30 @@ const main = async () => {
   const realtime: Realtime = {
     toBoard: (...args) => live.toBoard(...args),
     toUser: (...args) => live.toUser(...args),
+    disconnectUser: (userId) => live.disconnectUser(userId),
   };
 
-  const run = (indexId: string) => runIndex(indexId, { env, github, ai, realtime });
+  const run = (indexId: string, attempt: Attempt) =>
+    runIndex(indexId, { env, github, ai, realtime }, attempt);
   const jobsRedis = redis ? queueConnection(redis) : null;
   let queue;
   if (jobsRedis) {
     queue = createBullQueue(jobsRedis, run, mongoose.connection.name);
+    // Redis keeps jobs across restarts. Only ones long silent are treated as lost.
+    await failStaleIndexes(STALE_AFTER_MS);
   } else {
     queue = createInlineQueue(run);
-    // In-memory jobs do not survive a restart; say so instead of showing them as stuck.
-    await RepoIndex.updateMany(
-      { status: { $in: ['queued', 'fetching', 'embedding'] } },
-      { status: 'failed', error: 'Interrupted by a server restart. Index it again.' }
-    );
+    // In-memory jobs never survive a restart.
+    await failStaleIndexes(0);
   }
+
+  logger.info('Configuration', {
+    environment: env.NODE_ENV,
+    jobsAndLimits: redis ? 'redis' : 'memory',
+    ai: Boolean(env.GEMINI_API_KEY),
+    githubToken: Boolean(env.GITHUB_TOKEN),
+    allowedOrigins: allowedOrigins(env).length,
+  });
 
   const app = createApp({
     env,

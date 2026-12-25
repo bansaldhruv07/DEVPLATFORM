@@ -10,7 +10,7 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction) =
   res.setHeader('X-Request-Id', requestId);
 
   res.on('finish', () => {
-    if (req.originalUrl === '/health') return;
+    if (req.originalUrl === '/health' || req.originalUrl === '/ready') return;
     logger[res.statusCode >= 500 ? 'error' : 'info']('request', {
       requestId,
       method: req.method,

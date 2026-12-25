@@ -29,6 +29,8 @@ const schema = z.object({
   JWT_REFRESH_SECRET: z.string({ error: 'JWT_REFRESH_SECRET is required' }),
   JWT_ACCESS_EXPIRE: z.string().default('15m'),
   JWT_REFRESH_EXPIRE: z.string().default('7d'),
+  /** A session ends this long after sign-in, however often it is used. */
+  SESSION_MAX_DAYS: count(30),
 
   GEMINI_API_KEY: z.string().optional(),
   /** Tried in order; the next one is used when a model is overloaded or unavailable. */
@@ -48,16 +50,48 @@ const schema = z.object({
 
 export type Env = z.infer<typeof schema>;
 
+const MIN_SECRET_LENGTH = 32;
+
+/** Rules for a real deployment. Development and tests are deliberately more relaxed. */
+const productionProblems = (env: Env): string[] => {
+  const problems: string[] = [];
+
+  for (const name of ['JWT_ACCESS_SECRET', 'JWT_REFRESH_SECRET'] as const) {
+    if (env[name].length < MIN_SECRET_LENGTH) {
+      problems.push(`${name}: must be at least ${MIN_SECRET_LENGTH} characters`);
+    }
+  }
+  if (env.JWT_ACCESS_SECRET === env.JWT_REFRESH_SECRET) {
+    problems.push('JWT_REFRESH_SECRET: must differ from JWT_ACCESS_SECRET');
+  }
+
+  for (const origin of env.CLIENT_URL.split(',').map((o) => o.trim()).filter(Boolean)) {
+    if (!/^https:\/\//i.test(origin) || /\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(origin)) {
+      problems.push('CLIENT_URL: must be a public https address in production');
+      break;
+    }
+  }
+
+  // Limits and jobs kept in one process's memory are not safe for a deployment.
+  if (env.DISABLE_REDIS) problems.push('DISABLE_REDIS: only allowed in development');
+  else if (!env.REDIS_URL && !env.REDIS_HOST) problems.push('REDIS_URL: required in production');
+
+  return problems;
+};
+
 export const loadEnv = (source: Record<string, string | undefined> = process.env): Env => {
   // Treat empty strings as "not set" so that defaults apply to blank .env lines.
   const cleaned = Object.fromEntries(Object.entries(source).filter(([, value]) => value !== ''));
   const parsed = schema.safeParse(cleaned);
 
-  if (!parsed.success) {
-    const problems = parsed.error.issues
-      .map((issue) => `  - ${issue.path.join('.')}: ${issue.message}`)
-      .join('\n');
-    throw new Error(`Invalid environment configuration:\n${problems}`);
+  const problems = parsed.success
+    ? parsed.data.NODE_ENV === 'production'
+      ? productionProblems(parsed.data)
+      : []
+    : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
+
+  if (!parsed.success || problems.length) {
+    throw new Error(`Invalid environment configuration:\n${problems.map((p) => `  - ${p}`).join('\n')}`);
   }
 
   return parsed.data;

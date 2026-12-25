@@ -8,12 +8,12 @@ stated check passes. Blocked items are listed with the reason.
 
 ## Phase 1: backend infrastructure and security
 Check: a failing job retries; production refuses to start without Redis; a reused refresh token ends the session.
-- [ ] In-range dependency fixes (A7)
-- [ ] Production rules for environment and secrets (A3, A5)
-- [ ] Redis required in production, readiness endpoint, limiter fails closed for auth (A2)
-- [ ] Real job retries and stale job sweep (A1)
-- [ ] Refresh sessions with rotation and reuse detection, issuer and audience (A4, A5)
-- [ ] Integration test against a real Redis
+- [x] In-range dependency fixes (A7)
+- [x] Production rules for environment and secrets (A3, A5)
+- [x] Redis required in production, readiness endpoint, limiter fails closed for auth (A2)
+- [x] Real job retries and stale job sweep (A1)
+- [x] Refresh sessions with rotation and reuse detection, issuer and audience (A4, A5)
+- [x] Integration test against a real Redis
 
 ## Phase 2: database and API architecture
 Check: a viewer cannot edit; deleting an account removes its data; migration has a dry run.
@@ -57,3 +57,8 @@ Check: a new account sees real activity after its first actions.
 Check: full browser run passes; container images build if Docker is running; deployment guide is current.
 - [ ] Full regression, security pass, documentation
 - [ ] Proxy hop check instructions (A6); no deployment without permission
+
+## Deferred (needs the owner or a later decision)
+- [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
+- [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
+- [ ] A hosted Redis before any deployment (the configured one no longer resolves)

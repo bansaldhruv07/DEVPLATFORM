@@ -16,18 +16,27 @@ export class AiGateway {
     private readonly env: Env
   ) {}
 
+  /** A quota counter, refusing in production when it cannot be read: model calls cost money. */
+  private async count(key: string): Promise<number> {
+    const used = await this.cache.increment(key, DAY_SECONDS);
+    if (used === null && this.env.NODE_ENV === 'production') {
+      throw new AppError(503, 'AI features are temporarily unavailable.', 'quota_down');
+    }
+    return used ?? 0;
+  }
+
   /** Count one AI action against the user's daily allowance. Call before doing any work. */
   async consumeQuota(user: AccessPayload): Promise<void> {
     const day = new Date().toISOString().slice(0, 10);
     const limit = user.isDemo ? this.env.AI_DEMO_DAILY_LIMIT : this.env.AI_DAILY_LIMIT;
-    const used = await this.cache.increment(`quota:${user.userId}:${day}`, DAY_SECONDS);
+    const used = await this.count(`quota:${user.userId}:${day}`);
 
     if (used > limit) {
       throw new AppError(429, `Daily AI limit of ${limit} reached. It resets at 00:00 UTC.`, 'quota');
     }
 
     if (user.isDemo) {
-      const shared = await this.cache.increment(`quota:demo:${day}`, DAY_SECONDS);
+      const shared = await this.count(`quota:demo:${day}`);
       if (shared > this.env.AI_DEMO_GLOBAL_LIMIT) {
         throw new AppError(429, 'The demo has hit its daily AI limit. Create an account to continue.', 'quota');
       }

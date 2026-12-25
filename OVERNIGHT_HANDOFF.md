@@ -4,7 +4,7 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 1. Next action: apply in-range dependency fixes.
+- Current phase: 2. Next action: board roles and invite expiry (`models/Board.ts`, `routes/boards.ts`).
 
 ## Rules in force
 No pushes, deployments, purchases, destructive Git commands or database changes to real data without the
@@ -13,8 +13,10 @@ owner's permission. Do not edit `.env` files. Do not stop the owner's dev server
 ## Environment
 - The owner's dev servers run on ports 3000 and 5000. Test on other ports (API 5055, web 3055).
 - MongoDB is local. Tests use `devplatform_test`.
-- The Redis host in `apps/backend/.env` does not resolve. For real-Redis tests, run Redis inside WSL Ubuntu
-  from unpacked Ubuntu packages (no system install).
+- The Redis host in `apps/backend/.env` does not resolve. For real-Redis tests, packages are unpacked in WSL at
+  `/tmp/devplatform-redis` (lost on reboot). Start:
+  `/tmp/devplatform-redis/redis-server --port 6399 --save ''` with `LD_LIBRARY_PATH` set to the unpacked libs,
+  then `TEST_REDIS_URL=redis://127.0.0.1:6399 npm test`.
 - About 8 GB of RAM. Watch the node process count after bulk file edits (a past `next dev` runaway).
 
 ## Defaults chosen (change on request)

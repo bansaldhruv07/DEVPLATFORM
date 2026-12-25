@@ -2,15 +2,18 @@ import { Router, Request, Response, CookieOptions } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { Deps } from '../deps';
-import { AppError, unauthorized } from '../lib/errors';
-import { parse } from '../lib/validate';
+import { AppError, notFound, unauthorized } from '../lib/errors';
+import { objectId, parse } from '../lib/validate';
+import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { User, UserDoc } from '../models/User';
 import { createBoard } from '../services/boards';
 import { createDemoUser } from '../services/demo';
+import { createSessions } from '../services/sessions';
 
 const COOKIE = 'dp_refresh';
-const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const COOKIE_MAX_MS = 7 * DAY_MS;
 
 const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email address'));
 
@@ -33,8 +36,11 @@ const publicUser = (user: UserDoc) => ({
   isDemo: user.isDemo,
 });
 
-export const authRoutes = ({ env, tokens, cache }: Deps) => {
+export const authRoutes = ({ env, tokens, cache, realtime }: Deps) => {
   const router = Router();
+  const sessions = createSessions(tokens, env.SESSION_MAX_DAYS * DAY_MS);
+  // Password guessing must not become possible just because the counter is unavailable.
+  const failClosed = env.NODE_ENV === 'production';
 
   // The frontend reaches these routes through its own origin (a rewrite), so the
   // cookie is first-party and can stay SameSite=Lax, which blocks cross-site POSTs.
@@ -45,27 +51,42 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
     path: '/api/v1/auth',
   };
 
-  const startSession = (res: Response, user: UserDoc, status = 200) => {
-    const id = user.id as string;
-    res.cookie(COOKIE, tokens.signRefresh({ userId: id, version: user.tokenVersion }), {
+  const setCookie = (res: Response, token: string, sessionEnds: Date) =>
+    res.cookie(COOKIE, token, {
       ...cookieOptions,
-      maxAge: WEEK_MS,
+      maxAge: Math.min(COOKIE_MAX_MS, sessionEnds.getTime() - Date.now()),
     });
+
+  const send = (res: Response, user: UserDoc, sessionId: string, status = 200) =>
     res.status(status).json({
       success: true,
       data: {
         user: publicUser(user),
-        accessToken: tokens.signAccess({ userId: id, email: user.email, isDemo: user.isDemo }),
+        accessToken: tokens.signAccess({
+          userId: user.id,
+          email: user.email,
+          isDemo: user.isDemo,
+          sid: sessionId,
+        }),
       },
     });
+
+  const signIn = async (req: Request, res: Response, user: UserDoc, status = 200) => {
+    const session = await sessions.start(
+      { userId: user.id, version: user.tokenVersion },
+      req.get('user-agent') ?? ''
+    );
+    setCookie(res, session.refreshToken, session.expiresAt);
+    send(res, user, session.sessionId, status);
   };
 
-  /** The user named by a valid, unrevoked refresh cookie, or null. */
-  const sessionUser = async (req: Request) => {
+  /** What the refresh cookie claims, if it is genuine and has not been revoked. */
+  const readCookie = async (req: Request) => {
+    const token: string = req.cookies?.[COOKIE] ?? '';
     try {
-      const { userId, version } = tokens.verifyRefresh(req.cookies?.[COOKIE] ?? '');
-      const user = await User.findById(userId);
-      return user && user.tokenVersion === version ? user : null;
+      const claims = tokens.verifyRefresh(token);
+      const user = await User.findById(claims.userId);
+      return user && user.tokenVersion === claims.version ? { token, claims, user } : null;
     } catch {
       return null;
     }
@@ -73,7 +94,7 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
 
   router.post(
     '/register',
-    rateLimit(cache, { name: 'register', limit: 20, windowSeconds: 3600 }),
+    rateLimit(cache, { name: 'register', limit: 20, windowSeconds: 3600, failClosed }),
     async (req, res) => {
       const input = parse(registerSchema, req.body);
       const taken = new AppError(409, 'That email is already registered', 'email_taken');
@@ -89,7 +110,7 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
       }
 
       await createBoard(user.id, 'My board');
-      startSession(res, user, 201);
+      await signIn(req, res, user, 201);
     }
   );
 
@@ -100,6 +121,7 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
       name: 'login',
       limit: 10,
       windowSeconds: 900,
+      failClosed,
       key: (req) => `${req.ip}:${String(req.body?.email ?? '').toLowerCase()}`,
     }),
     // A second limit per account alone holds even if an attacker changes address.
@@ -107,6 +129,7 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
       name: 'login-account',
       limit: 30,
       windowSeconds: 900,
+      failClosed,
       key: (req) => String(req.body?.email ?? '').toLowerCase().slice(0, 200),
     }),
     async (req, res) => {
@@ -114,14 +137,14 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
       const user = await User.findOne({ email: input.email }).select('+password');
       const matches = await bcrypt.compare(input.password, user?.password ?? DUMMY_HASH);
       if (!user || !matches) throw unauthorized('Incorrect email or password');
-      startSession(res, user);
+      await signIn(req, res, user);
     }
   );
 
   router.post(
     '/demo',
-    rateLimit(cache, { name: 'demo', limit: 30, windowSeconds: 3600 }),
-    async (_req, res) => startSession(res, await createDemoUser(), 201)
+    rateLimit(cache, { name: 'demo', limit: 30, windowSeconds: 3600, failClosed }),
+    async (req, res) => signIn(req, res, await createDemoUser(), 201)
   );
 
   router.post('/refresh', async (req, res) => {
@@ -130,15 +153,62 @@ export const authRoutes = ({ env, tokens, cache }: Deps) => {
       res.status(204).end();
       return;
     }
-    const user = await sessionUser(req);
-    if (!user) throw unauthorized();
-    startSession(res, user);
+
+    const found = await readCookie(req);
+    const session =
+      found &&
+      (await sessions.rotate(
+        { userId: found.user.id, version: found.user.tokenVersion },
+        found.claims.sid,
+        found.token
+      ));
+    if (!found || !session) {
+      res.clearCookie(COOKIE, cookieOptions);
+      throw unauthorized();
+    }
+
+    if (session.refreshToken) setCookie(res, session.refreshToken, session.expiresAt);
+    send(res, found.user, session.sessionId);
   });
 
   router.post('/logout', async (req, res) => {
-    const user = await sessionUser(req);
-    // Bumping the version revokes every refresh token, including stolen copies.
-    if (user) await User.updateOne({ _id: user._id }, { $inc: { tokenVersion: 1 } });
+    const found = await readCookie(req);
+    if (found) await sessions.end(found.claims.sid, found.user.id);
+    res.clearCookie(COOKIE, cookieOptions);
+    res.json({ success: true });
+  });
+
+  // ── Managing sessions (needs a signed-in user) ────────────────────────────
+  const signedIn = authenticate(tokens);
+
+  router.get('/sessions', signedIn, async (req, res) => {
+    const { userId, sid } = currentUser(req);
+    const list = await sessions.list(userId);
+    res.json({
+      success: true,
+      data: list.map((s) => ({
+        id: s.id as string,
+        userAgent: s.userAgent,
+        createdAt: s.get('createdAt'),
+        lastUsedAt: s.lastUsedAt,
+        current: s.id === sid,
+      })),
+    });
+  });
+
+  router.delete('/sessions/:sessionId', signedIn, async (req, res) => {
+    const { userId } = currentUser(req);
+    const result = await sessions.end(objectId(req.params.sessionId), userId);
+    if (!result.deletedCount) throw notFound('Session not found');
+    res.json({ success: true });
+  });
+
+  router.post('/logout-all', signedIn, async (req, res) => {
+    const { userId } = currentUser(req);
+    // Bumping the version also rejects any refresh token whose session row is missed.
+    await User.updateOne({ _id: userId }, { $inc: { tokenVersion: 1 } });
+    await sessions.endAll(userId);
+    realtime.disconnectUser(userId);
     res.clearCookie(COOKIE, cookieOptions);
     res.json({ success: true });
   });

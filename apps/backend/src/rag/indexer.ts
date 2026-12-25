@@ -24,6 +24,38 @@ export interface IndexerDeps {
   wait?: (ms: number) => Promise<unknown>;
 }
 
+export interface Attempt {
+  number: number;
+  max: number;
+}
+
+/** Why an indexing run failed, and whether running it again could help. */
+export class IndexError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean
+  ) {
+    super(message);
+    this.name = 'IndexError';
+  }
+}
+
+/**
+ * Anything unexpected (network, database, a 5xx) may pass on a second try. A 4xx
+ * such as "not found", "no source files" or a rate limit will not.
+ */
+export const isRetryable = (error: unknown): boolean =>
+  !(error instanceof AppError) || error.status >= 500;
+
+const IN_PROGRESS: IndexStatus[] = ['queued', 'fetching', 'embedding'];
+
+/** Mark jobs that stopped reporting as failed, so they do not look busy for ever. */
+export const failStaleIndexes = (olderThanMs: number) =>
+  RepoIndex.updateMany(
+    { status: { $in: IN_PROGRESS }, updatedAt: { $lte: new Date(Date.now() - olderThanMs) } },
+    { status: 'failed', waiting: false, error: 'Interrupted by a server restart. Index it again.' }
+  );
+
 export const publicIndex = (index: HydratedDocument<any>) => {
   const { _id, userId, expiresAt, __v, ...rest } = index.toObject();
   return { id: String(_id), ...rest };
@@ -34,7 +66,11 @@ export const embeddingText = (chunk: { path: string; content: string }) =>
   `File: ${chunk.path}\n\n${chunk.content}`;
 
 /** Download a repository, split it into chunks, embed them and save the result. */
-export const runIndex = async (indexId: string, deps: IndexerDeps): Promise<void> => {
+export const runIndex = async (
+  indexId: string,
+  deps: IndexerDeps,
+  attempt: Attempt = { number: 1, max: 1 }
+): Promise<void> => {
   const { env, github, ai, realtime, wait = sleep } = deps;
   const index = await RepoIndex.findById(indexId);
   if (!index) return; // Deleted while waiting in the queue.
@@ -49,7 +85,7 @@ export const runIndex = async (indexId: string, deps: IndexerDeps): Promise<void
   };
 
   try {
-    index.set({ error: undefined, waiting: false });
+    index.set({ error: undefined, waiting: false, attempts: attempt.number });
     await report('fetching', 2);
 
     const { owner, repo } = index;
@@ -158,9 +194,21 @@ export const runIndex = async (indexId: string, deps: IndexerDeps): Promise<void
     await report('ready', 100);
     logger.info('Repository indexed', { indexId, files: used, chunks: chunks.length, embeddedCount });
   } catch (error) {
-    logger.error('Indexing failed', { indexId, error: (error as Error).message });
-    index.error = error instanceof AppError ? error.message : 'Indexing failed. Please try again.';
+    const retryable = isRetryable(error);
+    const willRetry = retryable && attempt.number < attempt.max;
+    const message = error instanceof AppError ? error.message : 'Indexing failed. Please try again.';
+    logger.error('Indexing failed', {
+      indexId,
+      attempt: attempt.number,
+      willRetry,
+      error: (error as Error).message,
+    });
+
+    index.error = willRetry ? undefined : message;
     index.waiting = false;
-    await report('failed', index.progress);
+    // Saving can fail too (the database may be the problem); the original error still matters.
+    await report(willRetry ? 'queued' : 'failed', willRetry ? 0 : index.progress).catch(() => {});
+    // Throwing is what lets the queue count the attempt and run it again.
+    throw new IndexError(message, retryable);
   }
 };

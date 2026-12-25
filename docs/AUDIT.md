@@ -5,13 +5,13 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 
 | ID | Finding | Where | Phase | Status |
 | --- | --- | --- | --- | --- |
-| A1 | Job errors are swallowed, so BullMQ never retries | `rag/indexer.ts`, `queue/indexQueue.ts` | 1 | open |
-| A2 | Production can start without Redis; limiter fails open | `index.ts`, `services/cache.ts` | 1 | open |
-| A3 | Local `.env` holds production values | `apps/backend/.env` | 1 | open |
-| A4 | Refresh sessions slide forever; no reuse detection | `routes/auth.ts` | 1 | open |
-| A5 | No minimum JWT secret length; no issuer or audience | `config/env.ts`, `services/tokens.ts` | 1 | open |
+| A1 | Job errors are swallowed, so BullMQ never retries | `rag/indexer.ts`, `queue/indexQueue.ts` | 1 | fixed |
+| A2 | Production can start without Redis; limiter fails open | `index.ts`, `services/cache.ts` | 1 | fixed |
+| A3 | Local `.env` holds production values | `apps/backend/.env` | 1 | guarded in code; file left for the owner to edit |
+| A4 | Refresh sessions slide forever; no reuse detection | `routes/auth.ts` | 1 | fixed |
+| A5 | No minimum JWT secret length; no issuer or audience | `config/env.ts`, `services/tokens.ts` | 1 | fixed |
 | A6 | Proxy hop count unverified for IP rate limits | `app.ts`, `middleware/rateLimit.ts` | 8 (needs a deployment) | open |
-| A7 | Dependency advisories | `package-lock.json` | 1 | open |
+| A7 | Dependency advisories | `package-lock.json` | 1 | 3 of 6 fixed; 3 moderate need BullMQ 6 |
 | B1 | Invite codes never expire; every member can edit everything | `models/Board.ts`, `routes/boards.ts` | 2 | open |
 | B2 | No account deletion or password change | `routes/auth.ts` | 2 | open |
 | B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | open |
