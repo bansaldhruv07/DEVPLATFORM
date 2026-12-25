@@ -1,0 +1,83 @@
+# Architecture
+
+npm workspace monorepo. `apps/backend` is an Express 5 API written in TypeScript. `apps/frontend` is a
+Next.js 16 and React 19 web app.
+
+## Runtime pieces
+
+```mermaid
+flowchart LR
+  B[Browser] -->|auth routes, same origin| N[Next.js server]
+  N --> A
+  B -->|REST and SSE, bearer token| A[Express API]
+  B <-->|Socket.IO| A
+  A --> M[(MongoDB)]
+  A --> R[(Redis: cache, limits, queue)]
+  R --> W[Index worker]
+  A --> G[GitHub API]
+  A --> L[Gemini API]
+```
+
+## Backend layout (`apps/backend/src`)
+
+| Folder | Responsibility |
+| --- | --- |
+| `index.ts`, `app.ts`, `deps.ts` | Process start-up, Express assembly, injected services |
+| `config/` | Environment validation, database, Redis, logger |
+| `middleware/` | Authentication, rate limits, request log, error handler |
+| `routes/` | HTTP endpoints, one file per area |
+| `services/` | Cache, tokens, GitHub client, board rules, health score, statistics |
+| `rag/` | File filter, chunker, tokenizer, BM25, vectors, rank fusion, retriever, indexer |
+| `ai/` | Provider interface, Gemini provider, quotas and usage, prompts |
+| `review/` | Diff parser and finding validation |
+| `queue/`, `realtime/` | Background jobs and Socket.IO |
+| `models/` | Mongoose schemas |
+
+Routes receive their services through `deps.ts`, so tests replace GitHub, the model and Redis with fakes.
+
+## HTTP API (`/api/v1`)
+
+| Area | Routes |
+| --- | --- |
+| Auth | `POST /auth/register`, `/auth/login`, `/auth/demo`, `/auth/refresh`, `/auth/logout` |
+| Boards and tasks | `GET, POST /boards`; `POST /boards/join`; `GET /boards/:id`; `POST /boards/:id/tasks[/bulk]`; `PATCH, DELETE /tasks/:id` |
+| Indexes | `GET, POST /indexes`; `GET, DELETE /indexes/:id`; `POST /indexes/:id/ask` (SSE) |
+| Reviews | `GET, POST /reviews`; `GET, DELETE /reviews/:id` |
+| AI tools | `POST /code/explain`, `/code/debug` (SSE); `POST /planner` |
+| Repository health | `POST /repos/health`; `POST /repos/summary` (SSE) |
+| Insights | `GET /insights` |
+
+`GET /health` is outside the API prefix.
+
+Socket events: the client sends `board:join`, `board:leave` and `task:dragging`. The server sends
+`board:presence`, `task:upsert`, `task:removed`, `task:dragging` and `index:progress`.
+
+## Data model
+
+| Collection | Holds | Notes |
+| --- | --- | --- |
+| `users` | Account and password hash | `tokenVersion` revokes sessions; demo accounts expire by TTL |
+| `boards` | Name, owner, members, invite code | Membership is part of every query |
+| `tasks` | Title, status, priority, order | Fractional `order`, so a move writes one document |
+| `repoindexes` | Repository, commit, status, progress | Unique per user and repository |
+| `chunks` | Code, line range, embedding, hash | Vectors reused by content hash |
+| `reviews` | Findings and parsed diff | Validated before saving |
+| `aiusages` | Tokens, latency, outcome | Deleted after 90 days |
+
+## Key flows
+
+**Indexing:** check the repository is public → queue a job → read the tree at one commit → filter and
+prioritise files → split at code boundaries → embed within the rate limit → store → push progress by socket.
+
+**Asking:** check ownership and quota → embed the question → rank chunks → send the top eight as numbered
+sources → stream sources, then the answer → the interface turns `[n]` into links to those lines.
+
+## Configuration
+
+Variables are validated in `config/env.ts`; see `apps/backend/.env.example` and
+`apps/frontend/.env.example`. `NEXT_PUBLIC_API_URL` is compiled into the web app.
+
+## Known limits
+
+Public repositories only, default branch only, 150 files and 400 chunks per index. Vectors are ranked in
+the API process. Presence assumes one API instance. Open issues are tracked in [AUDIT.md](AUDIT.md).

@@ -1,0 +1,29 @@
+# Audit findings
+
+Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run build` succeeds,
+`npm audit --omit=dev` reports 6 advisories (4 moderate, 2 high).
+
+| ID | Finding | Where | Phase | Status |
+| --- | --- | --- | --- | --- |
+| A1 | Job errors are swallowed, so BullMQ never retries | `rag/indexer.ts`, `queue/indexQueue.ts` | 1 | open |
+| A2 | Production can start without Redis; limiter fails open | `index.ts`, `services/cache.ts` | 1 | open |
+| A3 | Local `.env` holds production values | `apps/backend/.env` | 1 | open |
+| A4 | Refresh sessions slide forever; no reuse detection | `routes/auth.ts` | 1 | open |
+| A5 | No minimum JWT secret length; no issuer or audience | `config/env.ts`, `services/tokens.ts` | 1 | open |
+| A6 | Proxy hop count unverified for IP rate limits | `app.ts`, `middleware/rateLimit.ts` | 8 (needs a deployment) | open |
+| A7 | Dependency advisories | `package-lock.json` | 1 | open |
+| B1 | Invite codes never expire; every member can edit everything | `models/Board.ts`, `routes/boards.ts` | 2 | open |
+| B2 | No account deletion or password change | `routes/auth.ts` | 2 | open |
+| B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | open |
+| B4 | One legacy task uses string ids and is invisible | database | 2 | open |
+| C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | open |
+| C2 | No browser tests in the repository | — | 3 | open |
+| D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | open |
+| D2 | No file, branch or commit browsing | — | 4 | open |
+| E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | open |
+| E2 | No documentation generation or issue analysis | — | 5 | open |
+| F1 | Worker runs inside the API process | `index.ts` | 6 | open |
+| F2 | No job history, logs, durations or notifications | — | 6 | open |
+
+Not verified: the live deployment setup, behaviour behind Vercel and Render proxies, browsers other than
+Edge, screen readers, and large repositories.

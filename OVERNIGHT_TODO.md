@@ -1,0 +1,59 @@
+# TODO by phase
+
+A phase is complete when its items are done, `npm run lint`, `npm test` and `npm run build` pass, and the
+stated check passes. Blocked items are listed with the reason.
+
+## Phase 0: backup and audit
+- [x] Backup, restore test, database export, baseline, architecture and audit documents
+
+## Phase 1: backend infrastructure and security
+Check: a failing job retries; production refuses to start without Redis; a reused refresh token ends the session.
+- [ ] In-range dependency fixes (A7)
+- [ ] Production rules for environment and secrets (A3, A5)
+- [ ] Redis required in production, readiness endpoint, limiter fails closed for auth (A2)
+- [ ] Real job retries and stale job sweep (A1)
+- [ ] Refresh sessions with rotation and reuse detection, issuer and audience (A4, A5)
+- [ ] Integration test against a real Redis
+
+## Phase 2: database and API architecture
+Check: a viewer cannot edit; deleting an account removes its data; migration has a dry run.
+- [ ] Board roles, invite expiry and revocation (B1)
+- [ ] Change password and delete account (B2)
+- [ ] Typed review schema (B3)
+- [ ] Migration runner with dry run; legacy task left in place unless approved (B4)
+- [ ] API reference document
+
+## Phase 3: frontend redesign and functionality
+Check: browser tests in the repository pass; keyboard walkthrough works; no phone overflow.
+- [ ] Design refinements and shared page patterns
+- [ ] Settings: sessions, password, account, theme
+- [ ] Board roles and invites in the interface
+- [ ] Browser tests committed (C2)
+
+## Phase 4: GitHub and repository management
+Check: browse a public repository's files, README, branches and commits from the interface.
+- [ ] Connect repositories and list them (D2)
+- [ ] File tree, file viewer, README, branches, commits
+- [ ] GitHub sign-in: code and tests; live use needs OAuth credentials from the owner (D1)
+
+## Phase 5: AI code intelligence and RAG
+Check: re-indexing an unchanged repository downloads and embeds nothing new.
+- [ ] Incremental indexing by file hash (E1)
+- [ ] Ask about an open file; explain architecture
+- [ ] Documentation generation and issue analysis (E2)
+
+## Phase 6: background jobs and real time
+Check: the worker runs as its own process; every job shows attempts, duration and log.
+- [ ] Separate worker entry point (F1)
+- [ ] Job history with logs and retry (F2)
+- [ ] Notifications over sockets
+
+## Phase 7: developer productivity
+Check: a new account sees real activity after its first actions.
+- [ ] Activity feed and repository activity on the dashboard
+- [ ] Recent analyses and job statistics
+
+## Phase 8: QA and deployment readiness
+Check: full browser run passes; container images build if Docker is running; deployment guide is current.
+- [ ] Full regression, security pass, documentation
+- [ ] Proxy hop check instructions (A6); no deployment without permission
