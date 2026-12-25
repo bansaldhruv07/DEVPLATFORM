@@ -1,14 +1,23 @@
 import { Router, Request } from 'express';
 import { z } from 'zod';
 import type { Deps } from '../deps';
-import { badRequest, notFound } from '../lib/errors';
+import { badRequest, forbidden, notFound } from '../lib/errors';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { Board } from '../models/Board';
 import { Task, TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from '../models/Task';
 import { User } from '../models/User';
-import { createBoard, nextOrder, rebalanceColumn, requireBoard } from '../services/boards';
+import {
+  BoardDoc,
+  createBoard,
+  inviteExpiry,
+  newInviteCode,
+  nextOrder,
+  rebalanceColumn,
+  requireBoard,
+  roleOf,
+} from '../services/boards';
 
 const MAX_TASKS_PER_BOARD = 500;
 
@@ -47,6 +56,13 @@ const patchSchema = z
   })
   .partial();
 
+const nameSchema = z.strictObject({ name: z.string().trim().min(1).max(60) });
+const memberRole = z.enum(['editor', 'viewer']);
+const inviteSchema = z.strictObject({
+  role: memberRole.default('editor'),
+  expiresInDays: z.number().int().min(1).max(30).default(7),
+});
+
 export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
   const router = Router();
   router.use(authenticate(tokens));
@@ -54,16 +70,24 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
 
   const socketId = (req: Request) => req.get('x-socket-id') || undefined;
 
-  const summary = (board: InstanceType<typeof Board>, userId: string) => ({
-    id: board.id as string,
-    name: board.name,
-    inviteCode: board.inviteCode,
-    memberCount: board.memberIds.length,
-    isOwner: String(board.ownerId) === userId,
-  });
+  const summary = (board: BoardDoc, userId: string) => {
+    const role = roleOf(board, userId)!;
+    return {
+      id: board.id as string,
+      name: board.name,
+      role,
+      memberCount: board.memberIds.length,
+      isOwner: role === 'owner',
+      // Only the owner can hand out access, so only the owner sees the code.
+      invite:
+        role === 'owner' && board.inviteExpiresAt && board.inviteExpiresAt.getTime() > Date.now()
+          ? { code: board.inviteCode, role: board.inviteRole, expiresAt: board.inviteExpiresAt }
+          : null,
+    };
+  };
 
   const addTasks = async (
-    board: InstanceType<typeof Board>,
+    board: BoardDoc,
     userId: string,
     inputs: z.infer<typeof newTask>[],
     origin: (typeof TASK_ORIGINS)[number]
@@ -93,6 +117,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     return created;
   };
 
+  // ── Boards ────────────────────────────────────────────────────────────────
   router.get('/boards', async (req, res) => {
     const { userId } = currentUser(req);
     let boards = await Board.find({ memberIds: userId }).sort({ createdAt: 1 });
@@ -102,7 +127,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
 
   router.post('/boards', async (req, res) => {
     const user = currentUser(req);
-    const { name } = parse(z.object({ name: z.string().trim().min(1).max(60) }), req.body);
+    const { name } = parse(nameSchema, req.body);
     if ((await Board.countDocuments({ ownerId: user.userId })) >= 10) {
       throw badRequest('You can own at most 10 boards');
     }
@@ -117,20 +142,30 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     async (req, res) => {
       const { userId } = currentUser(req);
       const { code } = parse(z.object({ code: z.string().min(8).max(40) }), req.body);
-      const board = await Board.findOneAndUpdate(
-        { inviteCode: code },
-        { $addToSet: { memberIds: userId } },
-        { returnDocument: 'after' }
-      );
-      if (!board) throw notFound('That invite link is not valid');
-      res.json({ success: true, data: summary(board, userId) });
+      const board = await Board.findOne({ inviteCode: code, inviteExpiresAt: { $gt: new Date() } });
+      if (!board) throw notFound('That invite link is not valid or has expired');
+
+      // Opening an invite again never changes the role someone already has.
+      if (!roleOf(board, userId)) {
+        await Board.updateOne(
+          { _id: board._id },
+          {
+            $addToSet: {
+              memberIds: userId,
+              ...(board.inviteRole === 'viewer' ? { viewerIds: userId } : {}),
+            },
+          }
+        );
+      }
+      const joined = await requireBoard(board.id, userId);
+      res.json({ success: true, data: summary(joined, userId) });
     }
   );
 
   router.get('/boards/:boardId', async (req, res) => {
     const { userId } = currentUser(req);
     const board = await requireBoard(objectId(req.params.boardId), userId);
-    const [tasks, members] = await Promise.all([
+    const [tasks, users] = await Promise.all([
       Task.find({ boardId: board._id }).sort({ order: 1 }),
       User.find({ _id: { $in: board.memberIds } }).select('name'),
     ]);
@@ -139,15 +174,95 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
       success: true,
       data: {
         board: summary(board, userId),
-        members: members.map((m) => ({ userId: m.id, name: m.name })),
+        members: users.map((u) => ({ userId: u.id, name: u.name, role: roleOf(board, u.id) })),
         tasks,
       },
     });
   });
 
-  router.post('/boards/:boardId/tasks', async (req, res) => {
+  router.patch('/boards/:boardId', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
+    board.name = parse(nameSchema, req.body).name;
+    await board.save();
+    res.json({ success: true, data: summary(board, userId) });
+  });
+
+  router.delete('/boards/:boardId', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
+    await Task.deleteMany({ boardId: board._id });
+    await board.deleteOne();
+    realtime.closeBoard(board.id);
+    res.json({ success: true });
+  });
+
+  // ── Access ────────────────────────────────────────────────────────────────
+  router.post('/boards/:boardId/invite', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
+    const { role, expiresInDays } = parse(inviteSchema, req.body);
+    // A new code each time, so that older links stop working.
+    board.set({
+      inviteCode: newInviteCode(),
+      inviteRole: role,
+      inviteExpiresAt: inviteExpiry(expiresInDays),
+    });
+    await board.save();
+    res.status(201).json({ success: true, data: summary(board, userId) });
+  });
+
+  router.delete('/boards/:boardId/invite', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
+    board.set({ inviteCode: newInviteCode(), inviteExpiresAt: new Date() });
+    await board.save();
+    res.json({ success: true, data: summary(board, userId) });
+  });
+
+  router.patch('/boards/:boardId/members/:memberId', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
+    const memberId = objectId(req.params.memberId);
+    const { role } = parse(z.strictObject({ role: memberRole }), req.body);
+
+    const current = roleOf(board, memberId);
+    if (!current) throw notFound('That person is not a member');
+    if (current === 'owner') throw badRequest('The owner’s role cannot be changed');
+
+    await Board.updateOne(
+      { _id: board._id },
+      role === 'viewer' ? { $addToSet: { viewerIds: memberId } } : { $pull: { viewerIds: memberId } }
+    );
+    // Rejoining the live room picks up the new permission.
+    realtime.removeFromBoard(board.id, memberId);
+    res.json({ success: true });
+  });
+
+  router.delete('/boards/:boardId/members/:memberId', async (req, res) => {
     const { userId } = currentUser(req);
     const board = await requireBoard(objectId(req.params.boardId), userId);
+    const memberId = objectId(req.params.memberId);
+
+    // The owner can remove anyone; everyone else can only leave.
+    if (memberId !== userId && roleOf(board, userId) !== 'owner') {
+      throw forbidden('Only the board owner can remove other people');
+    }
+    if (!roleOf(board, memberId)) throw notFound('That person is not a member');
+    if (roleOf(board, memberId) === 'owner') {
+      throw badRequest('The owner cannot leave. Delete the board instead.');
+    }
+
+    await Board.updateOne({ _id: board._id }, { $pull: { memberIds: memberId, viewerIds: memberId } });
+    await Task.updateMany({ boardId: board._id, assigneeId: memberId }, { assigneeId: null });
+    realtime.removeFromBoard(board.id, memberId);
+    res.json({ success: true });
+  });
+
+  // ── Tasks ─────────────────────────────────────────────────────────────────
+  router.post('/boards/:boardId/tasks', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'editor');
     const [task] = await addTasks(board, userId, [parse(newTask, req.body)], 'manual');
     realtime.toBoard(board.id, 'task:upsert', task, socketId(req));
     res.status(201).json({ success: true, data: task });
@@ -155,18 +270,18 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
 
   router.post('/boards/:boardId/tasks/bulk', async (req, res) => {
     const { userId } = currentUser(req);
-    const board = await requireBoard(objectId(req.params.boardId), userId);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'editor');
     const { tasks, origin } = parse(bulkSchema, req.body);
     const created = await addTasks(board, userId, tasks, origin);
     created.forEach((task) => realtime.toBoard(board.id, 'task:upsert', task, socketId(req)));
     res.status(201).json({ success: true, data: created });
   });
 
-  /** Load a task only if the caller belongs to its board. */
+  /** Load a task only if the caller may change its board. */
   const requireTask = async (taskId: string, userId: string) => {
     const task = await Task.findById(taskId);
     if (!task) throw notFound('Task not found');
-    const board = await requireBoard(String(task.boardId), userId);
+    const board = await requireBoard(String(task.boardId), userId, 'editor');
     return { task, board };
   };
 

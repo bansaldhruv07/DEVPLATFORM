@@ -42,28 +42,32 @@ interface Props {
   onUpdate: (taskId: string, changes: TaskChanges) => void;
   onCreate: (title: string, status: Status) => void;
   onDragChange: (taskId: string | null) => void;
+  /** Viewers can open cards but not move or add them. */
+  readOnly?: boolean;
 }
 
-function SortableCard({ task, assignee, movedBy, onOpen }: { task: Task; assignee?: Member; movedBy?: string; onOpen: () => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task._id });
+function SortableCard({ task, assignee, movedBy, onOpen, readOnly }: { task: Task; assignee?: Member; movedBy?: string; onOpen: () => void; readOnly?: boolean }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: task._id, disabled: readOnly });
 
   return (
     <li>
       <TaskCard
         ref={setNodeRef}
-        {...attributes}
-        {...listeners}
+        // A viewer cannot drag, so the card is an ordinary button, not a disabled draggable.
+        {...(readOnly ? { role: 'button', tabIndex: 0 } : { ...attributes, ...listeners })}
         task={task}
         assignee={assignee}
         movedBy={movedBy}
         onClick={onOpen}
         // Enter opens the card; Space picks it up for keyboard dragging.
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !isDragging) onOpen();
-          else listeners?.onKeyDown?.(e);
+          if ((e.key === 'Enter' && !isDragging) || (readOnly && e.key === ' ')) {
+            e.preventDefault();
+            onOpen();
+          } else listeners?.onKeyDown?.(e);
         }}
         style={{ transform: CSS.Translate.toString(transform), transition }}
-        className={isDragging ? '!border-dashed !border-cobalt opacity-40' : undefined}
+        className={isDragging ? '!border-dashed !border-cobalt opacity-40' : readOnly ? '!cursor-pointer' : undefined}
       />
     </li>
   );
@@ -121,7 +125,7 @@ function Column({ status, children, count, footer }: { status: Status; count: nu
   );
 }
 
-export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate, onDragChange }: Props) {
+export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate, onDragChange, readOnly }: Props) {
   /** While dragging, a local copy shows where the card would land. */
   const [draft, setDraft] = useState<Task[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -203,12 +207,12 @@ export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate
         {STATUSES.map((status) => {
           const cards = column(shown, status);
           return (
-            <Column key={status} status={status} count={cards.length} footer={<QuickAdd status={status} onCreate={(title) => onCreate(title, status)} />}>
+            <Column key={status} status={status} count={cards.length} footer={readOnly ? null : <QuickAdd status={status} onCreate={(title) => onCreate(title, status)} />}>
               <SortableContext items={cards.map((t) => t._id)} strategy={verticalListSortingStrategy}>
                 {cards.length > 0 && (
                   <ul className="space-y-2">
                     {cards.map((task) => (
-                      <SortableCard key={task._id} task={task} assignee={memberOf(task)} movedBy={moving[task._id]} onOpen={() => onOpen(task._id)} />
+                      <SortableCard key={task._id} task={task} assignee={memberOf(task)} movedBy={moving[task._id]} onOpen={() => onOpen(task._id)} readOnly={readOnly} />
                     ))}
                   </ul>
                 )}

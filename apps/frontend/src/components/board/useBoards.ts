@@ -8,7 +8,9 @@ import { toast } from '@/components/ui/Toaster';
 
 /** The boards a user can send tasks to, and the action of sending them. */
 export const useBoards = () => {
-  const { data: boards, error, reload } = useResource<Board[]>('/boards');
+  const { data: all, error, reload } = useResource<Board[]>('/boards');
+  // Tasks can only be sent to boards the user is allowed to change.
+  const boards = all?.filter((b) => b.role !== 'viewer');
   const [chosen, setBoardId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const boardId = chosen ?? boards?.[0]?.id ?? null;

@@ -70,6 +70,19 @@ export const useBoard = (boardId: string | null) => {
     []
   );
 
+  // Our role changed, or the board was deleted: fetch what we are still allowed to see.
+  useSocketEvent<{ boardId: string }>(socket, 'board:access_changed', (data) => {
+    if (data.boardId !== boardId) return;
+    void load();
+    socket?.emit('board:join', { boardId });
+  });
+  useSocketEvent<{ boardId: string }>(socket, 'board:removed', (data) => {
+    if (data.boardId === boardId) {
+      setContents(null);
+      setError('This board was deleted.');
+    }
+  });
+
   useSocketEvent<Task>(socket, 'task:upsert', (task) => {
     if (task.boardId === boardId) patchTasks((tasks) => merge(tasks, task));
   });

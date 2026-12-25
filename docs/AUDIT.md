@@ -12,12 +12,12 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | A5 | No minimum JWT secret length; no issuer or audience | `config/env.ts`, `services/tokens.ts` | 1 | fixed |
 | A6 | Proxy hop count unverified for IP rate limits | `app.ts`, `middleware/rateLimit.ts` | 8 (needs a deployment) | open |
 | A7 | Dependency advisories | `package-lock.json` | 1 | 3 of 6 fixed; 3 moderate need BullMQ 6 |
-| B1 | Invite codes never expire; every member can edit everything | `models/Board.ts`, `routes/boards.ts` | 2 | open |
-| B2 | No account deletion or password change | `routes/auth.ts` | 2 | open |
-| B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | open |
-| B4 | One legacy task uses string ids and is invisible | database | 2 | open |
+| B1 | Invite codes never expire; every member can edit everything | `models/Board.ts`, `routes/boards.ts` | 2 | fixed |
+| B2 | No account deletion or password change | `routes/auth.ts` | 2 | fixed (API; screens in phase 3) |
+| B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | fixed |
+| B4 | One legacy task uses string ids and is invisible | database | 2 | migration written and dry-run; not applied, needs approval |
 | C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | open |
-| C2 | No browser tests in the repository | — | 3 | open |
+| C2 | No browser tests in the repository | — | 3 | started: `e2e/` |
 | D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | open |
 | D2 | No file, branch or commit browsing | — | 4 | open |
 | E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | open |

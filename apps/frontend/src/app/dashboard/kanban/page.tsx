@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Link2, Plus } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
-import { cx, initials } from '@/lib/format';
+import { cx, initials, shortDate } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
 import type { Board } from '@/lib/types';
 import { BoardPicker } from '@/components/board/BoardPicker';
@@ -51,14 +51,25 @@ export default function BoardPage() {
       });
   }, [reload]);
 
+  const canEdit = board.contents !== null && board.contents.board.role !== 'viewer';
+
   const invite = async () => {
-    const code = board.contents?.board.inviteCode;
-    const link = `${window.location.origin}/dashboard/kanban?invite=${code}`;
+    const current = board.contents?.board;
+    if (!current) return;
     try {
-      await navigator.clipboard.writeText(link);
-      toast.success('Invite link copied. Anyone signed in who opens it joins this board.');
-    } catch {
-      toast.success(`Invite link: ${link}`);
+      // Reuse the active link; make a new one only if there is none.
+      const active =
+        current.invite ?? (await post<Board>(`/boards/${current.id}/invite`, { role: 'editor' })).invite!;
+      const link = `${window.location.origin}/dashboard/kanban?invite=${active.code}`;
+      try {
+        await navigator.clipboard.writeText(link);
+        toast.success(`Invite link copied. It adds people as ${active.role}s until ${shortDate(active.expiresAt)}.`);
+      } catch {
+        toast.success(`Invite link: ${link}`);
+      }
+      void board.load();
+    } catch (error) {
+      toast.error(errorMessage(error));
     }
   };
 
@@ -90,13 +101,17 @@ export default function BoardPage() {
             <Button size="sm" onClick={() => setCreating(true)}>
               <Plus className="size-3.5" aria-hidden /> New board
             </Button>
-            <Button size="sm" variant="primary" onClick={invite} disabled={!board.contents}>
-              <Link2 className="size-3.5" aria-hidden /> Invite
-            </Button>
+            {board.contents?.board.isOwner && (
+              <Button size="sm" variant="primary" onClick={invite}>
+                <Link2 className="size-3.5" aria-hidden /> Invite
+              </Button>
+            )}
           </>
         }
       >
-        Drag cards, or focus one and press Space to move it with the arrow keys. Enter opens it.
+        {board.contents && !canEdit
+          ? 'You can view this board. Ask its owner for permission to change it.'
+          : 'Drag cards, or focus one and press Space to move it with the arrow keys. Enter opens it.'}
       </PageHeader>
 
       <div className="mb-4 flex min-h-8 flex-wrap items-center gap-4" aria-live="polite">
@@ -146,6 +161,7 @@ export default function BoardPage() {
           onUpdate={board.update}
           onCreate={(title, status) => board.create({ title, status })}
           onDragChange={board.announceDrag}
+          readOnly={!canEdit}
         />
       ) : (
         !problem && (
@@ -162,7 +178,13 @@ export default function BoardPage() {
       )}
 
       <Dialog open={Boolean(task)} onClose={() => setOpenTask(null)} title="Task" side>
-        {task && (
+        {task && !canEdit && (
+          <div className="space-y-3">
+            <h3 className="display text-lg">{task.title}</h3>
+            <p className="whitespace-pre-wrap text-sm text-ink-2">{task.description || 'No description.'}</p>
+          </div>
+        )}
+        {task && canEdit && (
           <TaskEditor
             key={task._id}
             task={task}

@@ -194,7 +194,7 @@ describe('boards and tasks', () => {
   it('lets someone join with the invite code', async () => {
     const [owner, guest] = [await signUp(), await signUp()];
     const [board] = (await call('GET', '/boards', { session: owner })).data;
-    const joined = await call('POST', '/boards/join', { session: guest, body: { code: board.inviteCode } });
+    const joined = await call('POST', '/boards/join', { session: guest, body: { code: board.invite.code } });
     assert.equal(joined.data.memberCount, 2);
     assert.equal((await call('GET', `/boards/${board.id}`, { session: guest })).status, 200);
   });

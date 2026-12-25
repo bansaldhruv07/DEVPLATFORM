@@ -150,17 +150,22 @@ export interface NewTask {
   files?: string[];
 }
 
+export type BoardRole = 'owner' | 'editor' | 'viewer';
+
 export interface Board {
   id: string;
   name: string;
-  inviteCode: string;
+  role: BoardRole;
   memberCount: number;
   isOwner: boolean;
+  /** Present for the owner while an invite link is active. */
+  invite: { code: string; role: 'editor' | 'viewer'; expiresAt: string } | null;
 }
 
 export interface Member {
   userId: string;
   name: string;
+  role: BoardRole;
 }
 
 // ── Repository health ──────────────────────────────────────────────────────

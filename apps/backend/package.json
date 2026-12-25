@@ -9,7 +9,8 @@
     "start": "node dist/index.js",
     "lint": "tsc -p tsconfig.test.json",
     "test": "node --require ./test/setup.cjs --require ts-node/register/transpile-only --test --test-concurrency=1 \"test/**/*.test.ts\"",
-    "eval": "ts-node src/eval/retrievalEval.ts"
+    "eval": "ts-node src/eval/retrievalEval.ts",
+    "migrate": "ts-node src/migrate.ts"
   },
   "keywords": [],
   "author": "",

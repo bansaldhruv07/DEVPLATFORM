@@ -17,11 +17,11 @@ Check: a failing job retries; production refuses to start without Redis; a reuse
 
 ## Phase 2: database and API architecture
 Check: a viewer cannot edit; deleting an account removes its data; migration has a dry run.
-- [ ] Board roles, invite expiry and revocation (B1)
-- [ ] Change password and delete account (B2)
-- [ ] Typed review schema (B3)
-- [ ] Migration runner with dry run; legacy task left in place unless approved (B4)
-- [ ] API reference document
+- [x] Board roles, invite expiry and revocation (B1)
+- [x] Change password and delete account (B2)
+- [x] Typed review schema (B3)
+- [x] Migration runner with dry run; legacy task left in place unless approved (B4)
+- [x] API reference document
 
 ## Phase 3: frontend redesign and functionality
 Check: browser tests in the repository pass; keyboard walkthrough works; no phone overflow.
@@ -62,3 +62,4 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
 - [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)
+- [ ] Apply the data migration to the real database: `npm run migrate -w apps/backend -- --apply` (1 task)

@@ -23,4 +23,14 @@
   5/5 browser checks (cookie rotation, two tabs, indexing through BullMQ, sign-out revocation)
 - Note: everyone is signed out once, because the token format changed
 
-## Phase 2: database and API architecture — in progress
+## Phase 2: database and API architecture — complete (verified 26 Dec 2026)
+
+- Board roles (owner, editor, viewer); invites expire and can be replaced or revoked; members can be removed
+- Account API: rename, change password (ends other sessions), delete account (shared boards pass to a member)
+- Review documents are typed; migration runner with a dry run by default
+- `docs/API.md` written; `e2e/` browser suite added (`npm run e2e`)
+- TypeScript 6 fix: `types: ["node"]`, without which new `ts-node` entry points failed to compile
+- Verified: lint clean, 88/88 tests with real Redis, both builds, 7/7 browser checks
+- The migration was dry-run on the real database (1 legacy task found) and **not applied**
+
+## Phase 3: frontend redesign and functionality — in progress

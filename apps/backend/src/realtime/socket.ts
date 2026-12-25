@@ -16,6 +16,8 @@ interface SocketData {
   userId: string;
   name: string;
   boardId?: string;
+  /** Viewers may watch a board but not signal changes to it. */
+  canEdit?: boolean;
 }
 
 /**
@@ -77,11 +79,14 @@ export const createSocketServer = (
     socket.on('board:join', (payload: unknown) =>
       inOrder(async () => {
         const boardId = idSchema.parse((payload as { boardId?: unknown })?.boardId);
-        const allowed = await Board.exists({ _id: boardId, memberIds: data.userId });
-        if (!allowed || !socket.connected) return;
+        const board = await Board.findOne({ _id: boardId, memberIds: data.userId }).select(
+          'viewerIds'
+        );
+        if (!board || !socket.connected) return;
 
         await leaveBoard(socket);
         data.boardId = boardId;
+        data.canEdit = !board.viewerIds.some((id) => String(id) === data.userId);
         await socket.join(boardRoom(boardId));
         await publishPresence(boardId);
       })
@@ -92,7 +97,7 @@ export const createSocketServer = (
     // "Someone is moving this card" is momentary UI state, relayed only within the room.
     socket.on('task:dragging', (payload: unknown) => {
       const taskId = idSchema.nullable().safeParse((payload as { taskId?: unknown })?.taskId);
-      if (!data.boardId || !taskId.success) return;
+      if (!data.boardId || !data.canEdit || !taskId.success) return;
       socket.to(boardRoom(data.boardId)).emit('task:dragging', {
         taskId: taskId.data,
         userId: data.userId,
@@ -115,6 +120,18 @@ export const createSocketServer = (
     },
     disconnectUser: (userId) => {
       io.in(userRoom(userId)).disconnectSockets(true);
+    },
+    removeFromBoard: (boardId, userId) => {
+      io.to(userRoom(userId)).emit('board:access_changed', { boardId });
+      // Single-instance: the sockets are local, so their state can be reset here.
+      for (const socket of io.sockets.sockets.values()) {
+        const data = socket.data as SocketData;
+        if (data.userId === userId && data.boardId === boardId) void leaveBoard(socket);
+      }
+    },
+    closeBoard: (boardId) => {
+      io.to(boardRoom(boardId)).emit('board:removed', { boardId });
+      io.in(boardRoom(boardId)).socketsLeave(boardRoom(boardId));
     },
   };
 

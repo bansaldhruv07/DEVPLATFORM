@@ -7,6 +7,7 @@ import { isDatabaseConnected } from './config/database';
 import type { Deps } from './deps';
 import { errorHandler } from './middleware/errorHandler';
 import { requestLogger } from './middleware/requestLogger';
+import { accountRoutes } from './routes/account';
 import { assistRoutes } from './routes/assist';
 import { authRoutes } from './routes/auth';
 import { boardRoutes } from './routes/boards';
@@ -56,6 +57,7 @@ export const createApp = (deps: Deps) => {
 
   const api = express.Router();
   api.use('/auth', authRoutes(deps));
+  api.use('/account', accountRoutes(deps));
   api.use('/indexes', indexRoutes(deps));
   api.use('/reviews', reviewRoutes(deps));
   api.use('/repos', repoRoutes(deps));

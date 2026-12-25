@@ -13,6 +13,10 @@
     "build": "npm run build --workspaces",
     "lint": "npm run lint --workspaces",
     "test": "npm test --workspace=apps/backend",
-    "eval": "npm run eval --workspace=apps/backend"
+    "eval": "npm run eval --workspace=apps/backend",
+    "e2e": "node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
   }
 }

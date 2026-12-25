@@ -1,21 +1,51 @@
 import { randomBytes } from 'node:crypto';
-import type { Types } from 'mongoose';
+import type { HydratedDocument, InferSchemaType, Types } from 'mongoose';
+import { forbidden, notFound } from '../lib/errors';
 import { Board } from '../models/Board';
 import { Task, TASK_STATUSES } from '../models/Task';
-import { notFound } from '../lib/errors';
+
+export type BoardRole = 'owner' | 'editor' | 'viewer';
+export type BoardDoc = HydratedDocument<InferSchemaType<(typeof Board)['schema']>>;
+
+export const INVITE_DAYS = 7;
+const RANK: Record<BoardRole, number> = { viewer: 1, editor: 2, owner: 3 };
 
 export const newInviteCode = () => randomBytes(9).toString('base64url');
+export const inviteExpiry = (days = INVITE_DAYS) => new Date(Date.now() + days * 86_400_000);
 
 export const createBoard = (ownerId: string, name: string, expiresAt?: Date) =>
-  Board.create({ name, ownerId, memberIds: [ownerId], inviteCode: newInviteCode(), expiresAt });
+  Board.create({
+    name,
+    ownerId,
+    memberIds: [ownerId],
+    inviteCode: newInviteCode(),
+    inviteExpiresAt: inviteExpiry(),
+    expiresAt,
+  });
+
+export const roleOf = (board: BoardDoc, userId: string): BoardRole | null => {
+  if (String(board.ownerId) === userId) return 'owner';
+  if (!board.memberIds.some((id) => String(id) === userId)) return null;
+  return board.viewerIds.some((id) => String(id) === userId) ? 'viewer' : 'editor';
+};
 
 /**
  * The only way routes load a board. Membership is part of the query, and a stranger
- * gets "not found" so that board ids cannot be probed.
+ * gets "not found" so that board ids cannot be probed. A member without enough
+ * permission is told so, because they already know the board exists.
  */
-export const requireBoard = async (boardId: string, userId: string) => {
+export const requireBoard = async (boardId: string, userId: string, need: BoardRole = 'viewer') => {
   const board = await Board.findOne({ _id: boardId, memberIds: userId });
-  if (!board) throw notFound('Board not found');
+  const role = board && roleOf(board, userId);
+  if (!board || !role) throw notFound('Board not found');
+
+  if (RANK[role] < RANK[need]) {
+    throw forbidden(
+      need === 'owner'
+        ? 'Only the board owner can do that'
+        : 'You can view this board but not change it'
+    );
+  }
   return board;
 };
 

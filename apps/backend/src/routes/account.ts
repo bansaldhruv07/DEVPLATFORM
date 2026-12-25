@@ -1,0 +1,94 @@
+import { Router } from 'express';
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import type { Deps } from '../deps';
+import { badRequest, notFound } from '../lib/errors';
+import { parse } from '../lib/validate';
+import { authenticate, currentUser } from '../middleware/auth';
+import { rateLimit } from '../middleware/rateLimit';
+import { Session } from '../models/Session';
+import { User, UserDoc } from '../models/User';
+import { deleteAccount } from '../services/account';
+
+const nameSchema = z.strictObject({
+  name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50),
+});
+const passwordSchema = z.strictObject({
+  currentPassword: z.string().min(1, 'Enter your current password').max(200),
+  newPassword: z.string().min(8, 'Use at least 8 characters').max(72),
+});
+const deleteSchema = z.strictObject({ password: z.string().max(200).optional() });
+
+const profile = (user: UserDoc) => ({
+  id: user.id as string,
+  name: user.name,
+  email: user.email,
+  isDemo: user.isDemo,
+  createdAt: user.get('createdAt'),
+});
+
+export const accountRoutes = ({ env, tokens, cache, realtime }: Deps) => {
+  const router = Router();
+  router.use(authenticate(tokens));
+
+  // Both actions check a password, so guessing is limited here as well.
+  const careful = rateLimit(cache, {
+    name: 'account',
+    limit: 10,
+    windowSeconds: 900,
+    failClosed: env.NODE_ENV === 'production',
+  });
+
+  const load = async (userId: string) => {
+    const user = await User.findById(userId).select('+password');
+    if (!user) throw notFound('Account not found');
+    return user;
+  };
+
+  router.get('/', async (req, res) => {
+    res.json({ success: true, data: profile(await load(currentUser(req).userId)) });
+  });
+
+  router.patch('/', async (req, res) => {
+    const user = await load(currentUser(req).userId);
+    user.name = parse(nameSchema, req.body).name;
+    await user.save();
+    res.json({ success: true, data: profile(user) });
+  });
+
+  router.post('/password', careful, async (req, res) => {
+    const { userId, sid, isDemo } = currentUser(req);
+    if (isDemo) throw badRequest('Demo accounts have no password to change');
+
+    const { currentPassword, newPassword } = parse(passwordSchema, req.body);
+    const user = await load(userId);
+    if (!(await bcrypt.compare(currentPassword, user.password))) {
+      throw badRequest('Your current password is not correct');
+    }
+    user.password = newPassword; // Hashed by the model before saving.
+    await user.save();
+
+    // Anyone signed in elsewhere has to use the new password.
+    await Session.deleteMany({ userId, _id: { $ne: sid } });
+    res.json({ success: true });
+  });
+
+  router.delete('/', careful, async (req, res) => {
+    const { userId, isDemo } = currentUser(req);
+    const { password } = parse(deleteSchema, req.body);
+    const user = await load(userId);
+    if (!isDemo && !(await bcrypt.compare(password ?? '', user.password))) {
+      throw badRequest('Enter your password to delete the account');
+    }
+
+    const result = await deleteAccount(userId);
+    result.closedBoardIds.forEach((id) => realtime.closeBoard(id));
+    realtime.disconnectUser(userId);
+    res.json({
+      success: true,
+      data: { boardsDeleted: result.boardsDeleted, boardsTransferred: result.boardsTransferred },
+    });
+  });
+
+  return router;
+};

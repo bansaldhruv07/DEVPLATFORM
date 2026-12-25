@@ -52,6 +52,8 @@ const main = async () => {
     toBoard: (...args) => live.toBoard(...args),
     toUser: (...args) => live.toUser(...args),
     disconnectUser: (userId) => live.disconnectUser(userId),
+    removeFromBoard: (boardId, userId) => live.removeFromBoard(boardId, userId),
+    closeBoard: (boardId) => live.closeBoard(boardId),
   };
 
   const run = (indexId: string, attempt: Attempt) =>

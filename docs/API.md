@@ -1,0 +1,85 @@
+# API reference
+
+Base path `/api/v1`. Send `Authorization: Bearer <access token>` on everything except sign-in and refresh.
+
+Success: `{ "success": true, "data": ... }`. Failure: `{ "success": false, "message": "...", "code": "..." }`.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | The input is invalid; `message` names the field |
+| 401 | Missing, expired or revoked credentials |
+| 403 | You can see this, but your role does not allow the action |
+| 404 | Does not exist, or belongs to someone else |
+| 409 | Already exists |
+| 429 | Rate limit or daily AI quota |
+| 503 | A dependency is unavailable |
+
+## Sign-in and sessions
+
+The refresh token travels in an `HttpOnly` cookie limited to `/api/v1/auth`. Each refresh replaces it. Reusing
+a replaced token ends the session. Sessions end 30 days after sign-in.
+
+| Method and path | Body | Notes |
+| --- | --- | --- |
+| `POST /auth/register` | `name`, `email`, `password` (8 to 72) | Returns user and access token |
+| `POST /auth/login` | `email`, `password` | |
+| `POST /auth/demo` | | Temporary account with sample data |
+| `POST /auth/refresh` | | `204` when there is no cookie |
+| `POST /auth/logout` | | Ends this session |
+| `POST /auth/logout-all` | | Ends every session |
+| `GET /auth/sessions` | | Signed-in devices; `current` marks this one |
+| `DELETE /auth/sessions/:id` | | |
+
+## Account
+
+| Method and path | Body | Notes |
+| --- | --- | --- |
+| `GET /account` | | Profile |
+| `PATCH /account` | `name` | |
+| `POST /account/password` | `currentPassword`, `newPassword` | Ends other sessions |
+| `DELETE /account` | `password` (not for demo accounts) | Removes your data; shared boards pass to a member |
+
+## Boards and tasks
+
+Roles: **viewer** reads; **editor** also changes tasks; **owner** also manages the board and its members.
+
+| Method and path | Needs | Body |
+| --- | --- | --- |
+| `GET /boards` | member | |
+| `POST /boards` | | `name` (at most 10 owned boards) |
+| `POST /boards/join` | | `code` |
+| `GET /boards/:id` | viewer | |
+| `PATCH /boards/:id` | owner | `name` |
+| `DELETE /boards/:id` | owner | |
+| `POST /boards/:id/invite` | owner | `role` (`editor` or `viewer`), `expiresInDays` (1 to 30) |
+| `DELETE /boards/:id/invite` | owner | |
+| `PATCH /boards/:id/members/:userId` | owner | `role` |
+| `DELETE /boards/:id/members/:userId` | owner, or yourself | |
+| `POST /boards/:id/tasks` | editor | `title`, optional `description`, `priority`, `status`, `estimateHours`, `files` |
+| `POST /boards/:id/tasks/bulk` | editor | `tasks` (1 to 20), `origin` |
+| `PATCH /tasks/:id` | editor | `title`, `description`, `priority`, `status`, `order`, `assigneeId` |
+| `DELETE /tasks/:id` | editor | |
+
+## Repositories and AI
+
+Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `error`. Asking also sends
+`retrieval` first, with the sources.
+
+| Method and path | Body |
+| --- | --- |
+| `GET /indexes`, `GET /indexes/:id`, `DELETE /indexes/:id` | |
+| `POST /indexes` | `url` |
+| `POST /indexes/:id/ask` (stream) | `question`, `history` (up to 8 turns) |
+| `GET /reviews`, `GET /reviews/:id`, `DELETE /reviews/:id` | |
+| `POST /reviews` | `url` of a public pull request, or `diff` |
+| `POST /planner` | `goal`, optional `indexId` |
+| `POST /code/explain` (stream) | `code`, `language` |
+| `POST /code/debug` (stream) | `code`, `language`, `error` |
+| `POST /repos/health` | `url` |
+| `POST /repos/summary` (stream) | `url` |
+| `GET /insights` | |
+
+## Data migrations
+
+`npm run migrate -w apps/backend` shows pending changes without writing. Add `-- --apply` to make them, after
+backing up the database.
