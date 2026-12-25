@@ -38,9 +38,9 @@ Check: browse a public repository's files, README, branches and commits from the
 
 ## Phase 5: AI code intelligence and RAG
 Check: re-indexing an unchanged repository downloads and embeds nothing new.
-- [ ] Incremental indexing by file hash (E1)
-- [ ] Ask about an open file; explain architecture
-- [ ] Documentation generation and issue analysis (E2)
+- [x] Incremental indexing by file hash (E1)
+- [x] Ask about an open file; explain architecture
+- [x] Documentation generation and issue analysis (E2)
 
 ## Phase 6: background jobs and real time
 Check: the worker runs as its own process; every job shows attempts, duration and log.

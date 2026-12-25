@@ -17,7 +17,7 @@ import { toast } from '@/components/ui/Toaster';
 /** Highlighting very large files freezes the tab, so they are shown as plain text. */
 const HIGHLIGHT_LIMIT = 60_000;
 
-function Viewer({ id, path, refName }: { id: string; path: string | null; refName: string }) {
+function Viewer({ id, path, refName, indexId }: { id: string; path: string | null; refName: string; indexId?: string }) {
   const { data, error, loading, reload } = useResource<FileContent>(
     path ? `/repositories/${id}/file?ref=${encodeURIComponent(refName)}&path=${encodeURIComponent(path)}` : null
   );
@@ -39,6 +39,11 @@ function Viewer({ id, path, refName }: { id: string; path: string | null; refNam
         <h2 className="min-w-0 truncate font-mono text-xs font-semibold" title={path}>{path}</h2>
         {data && (
           <span className="flex shrink-0 items-center gap-3">
+            {indexId && !data.binary && (
+              <Link href={`/dashboard/ask?repo=${indexId}&file=${encodeURIComponent(path)}`} className="inline-flex items-center gap-1 font-mono text-[0.6875rem] text-signal-text hover:underline">
+                <MessagesSquare className="size-3.5" aria-hidden /> Ask about this file
+              </Link>
+            )}
             {!data.binary && <CopyButton text={data.content} />}
             <a href={data.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-mono text-[0.6875rem] text-ink-3 hover:text-ink">
               GitHub <ArrowUpRight className="size-3.5" />
@@ -209,7 +214,7 @@ function RepositoryScreen() {
               )}
             </div>
             <div className="panel h-[60dvh] min-w-0 overflow-hidden lg:h-[calc(100dvh-20rem)] lg:min-h-[26rem]">
-              <Viewer id={id} path={path} refName={refName} />
+              <Viewer id={id} path={path} refName={refName} indexId={index?.status === 'ready' ? index.id : undefined} />
             </div>
           </div>
           {tree.data?.truncated && <p className="mt-2 text-xs text-warn">This repository is large; only part of its file list is shown.</p>}

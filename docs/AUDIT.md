@@ -20,8 +20,8 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | C2 | No browser tests in the repository | — | 3 | fixed: `npm run e2e` |
 | D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | implemented and tested with a fake GitHub; live use needs OAuth credentials |
 | D2 | No file, branch or commit browsing | — | 4 | fixed |
-| E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | open |
-| E2 | No documentation generation or issue analysis | — | 5 | open |
+| E1 | Re-indexing downloads everything again | `rag/indexer.ts` | 5 | fixed |
+| E2 | No documentation generation or issue analysis | — | 5 | fixed |
 | F1 | Worker runs inside the API process | `index.ts` | 6 | open |
 | F2 | No job history, logs, durations or notifications | — | 6 | open |
 

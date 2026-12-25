@@ -23,6 +23,8 @@ export interface RepoIndex {
   mode: 'hybrid' | 'keyword';
   fileCount: number;
   chunkCount: number;
+  /** Files that had not changed since the previous index. */
+  reusedFiles: number;
   embeddedCount: number;
   skippedFiles: number;
   error?: string;
@@ -271,4 +273,28 @@ export interface FileContent {
   truncated: boolean;
   content: string;
   url: string;
+}
+
+// ── Analyses ───────────────────────────────────────────────────────────────
+export interface AnalysisSummary {
+  id: string;
+  repository: string;
+  kind: 'readme' | 'architecture' | 'api' | 'issue';
+  title: string;
+  createdAt: string;
+}
+
+export interface Analysis extends AnalysisSummary {
+  commitSha?: string;
+  content: string;
+  issue?: {
+    likelyCause: string;
+    confidence: 'low' | 'medium' | 'high';
+    files: Array<{ path: string; reason: string }>;
+    steps: string[];
+    risks: string[];
+    url?: string;
+  };
+  sources: Array<{ path: string; startLine: number; endLine: number }>;
+  model?: string;
 }

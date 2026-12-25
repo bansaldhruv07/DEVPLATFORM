@@ -4,8 +4,8 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- Current phase: 5. Next action: incremental indexing by file blob SHA (`rag/indexer.ts`), then questions about
-  an open file, architecture explanation, documentation generation and issue analysis.
+- Current phase: 6. Next action: `src/worker.ts` entry point (run the queue in its own process), a `JobRun`
+  collection with attempts, duration and log, a jobs screen with retry, and saved notifications.
   Browser checks: start API on 5055 and web on 3055, then `WEB=http://localhost:3055 npm run e2e`.
 
 ## Rules in force

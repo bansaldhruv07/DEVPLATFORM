@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowUp, FileSearch, MessagesSquare, Square } from 'lucide-react';
+import { ArrowUp, FileCode2, FileSearch, MessagesSquare, Square, X } from 'lucide-react';
 import { useStream } from '@/lib/stream';
 import { cx, duration } from '@/lib/format';
 import type { AiRun, Retrieval } from '@/lib/types';
@@ -40,7 +40,9 @@ export default function AskPage() {
 }
 
 function AskScreen() {
-  const requested = useSearchParams().get('repo');
+  const query = useSearchParams();
+  const requested = query.get('repo');
+  const [focusFile, setFocusFile] = useState(query.get('file'));
   const { indexes, loading, error: loadError, reload, add, remove } = useIndexes();
   const [chosen, setChosen] = useState<string | null>(requested);
   const [seen, setSeen] = useState(requested);
@@ -96,7 +98,7 @@ function AskScreen() {
     setFocus({ exchange: id, source: null });
     pinned.current = true;
 
-    void start(`/indexes/${indexId}/ask`, { question: value, history }, (event, data) => {
+    void start(`/indexes/${indexId}/ask`, { question: value, history, focusPath: focusFile ?? undefined }, (event, data) => {
       if (event === 'retrieval') update((e) => ({ ...e, retrieval: data }));
       if (event === 'token') update((e) => ({ ...e, answer: e.answer + data.text }));
       if (event === 'done') update((e) => ({ ...e, run: data, status: 'done' }));
@@ -252,6 +254,15 @@ function AskScreen() {
               <div className="mb-2">
                 <ErrorNote>{error}</ErrorNote>
               </div>
+            )}
+            {focusFile && (
+              <p className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-sm border border-signal/50 bg-signal-soft py-1 pl-2 pr-1 font-mono text-[0.6875rem] text-signal-text">
+                <FileCode2 className="size-3.5 shrink-0" aria-hidden />
+                <span className="truncate">About {focusFile}</span>
+                <button onClick={() => setFocusFile(null)} aria-label="Stop asking about this file" className="rounded-xs p-0.5 hover:bg-signal hover:text-white">
+                  <X className="size-3" />
+                </button>
+              </p>
             )}
             <form
               onSubmit={(e) => {

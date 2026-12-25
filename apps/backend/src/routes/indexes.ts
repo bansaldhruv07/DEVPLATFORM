@@ -9,6 +9,7 @@ import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { Chunk } from '../models/Chunk';
 import { RepoIndex } from '../models/RepoIndex';
+import { Analysis } from '../models/Analysis';
 import { User } from '../models/User';
 import { publicIndex } from '../rag/indexer';
 import { chooseStrategy, formatSources, Hit } from '../rag/retriever';
@@ -18,6 +19,8 @@ const STALE_JOB_MS = 15 * 60 * 1000;
 
 const askSchema = z.object({
   question: z.string().trim().min(3, 'Ask a longer question').max(1000),
+  /** The file the question is about, if any. */
+  focusPath: z.string().max(500).optional(),
   history: z
     .array(z.object({ role: z.enum(['user', 'model']), text: z.string().max(8000) }))
     .max(8)
@@ -35,7 +38,7 @@ export const searchIndex = async (
   { ai, retrievers }: Deps,
   index: Awaited<ReturnType<typeof loadIndex>>,
   query: string,
-  options: { limit: number; signal?: AbortSignal }
+  options: { limit: number; signal?: AbortSignal; focusPath?: string }
 ) => {
   if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
 
@@ -53,7 +56,11 @@ export const searchIndex = async (
   const retriever = await retrievers.load(index.id, index.updatedAt.getTime());
   const searchStarted = Date.now();
   const strategy = queryVector ? chooseStrategy(query) : ('keyword' as const);
-  const hits = retriever.search(query, queryVector, { limit: options.limit, strategy });
+  const hits = retriever.search(query, queryVector, {
+    limit: options.limit,
+    strategy,
+    focusPath: options.focusPath,
+  });
 
   return {
     hits,
@@ -153,6 +160,7 @@ export const indexRoutes = (deps: Deps) => {
   router.delete('/:indexId', async (req, res) => {
     const index = await loadIndex(objectId(req.params.indexId), currentUser(req).userId);
     await Chunk.deleteMany({ indexId: index._id });
+    await Analysis.deleteMany({ indexId: index._id });
     await index.deleteOne();
     retrievers.forget(index.id);
     res.json({ success: true });
@@ -164,7 +172,7 @@ export const indexRoutes = (deps: Deps) => {
     async (req, res) => {
       const user = currentUser(req);
       const index = await loadIndex(objectId(req.params.indexId), user.userId);
-      const { question, history } = parse(askSchema, req.body);
+      const { question, history, focusPath } = parse(askSchema, req.body);
       if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
       await ai.consumeQuota(user);
 
@@ -172,7 +180,7 @@ export const indexRoutes = (deps: Deps) => {
         // A follow-up such as "and where is it called?" needs the previous question to search well.
         const previous = history.filter((turn) => turn.role === 'user').at(-1)?.text;
         const query = previous ? `${previous}\n${question}` : question;
-        const result = await searchIndex(deps, index, query, { limit: 8, signal });
+        const result = await searchIndex(deps, index, query, { limit: 8, signal, focusPath });
 
         send('retrieval', {
           strategy: result.strategy,
@@ -192,7 +200,7 @@ export const indexRoutes = (deps: Deps) => {
           'ask',
           {
             system: askSystem(`${index.owner}/${index.repo}`),
-            prompt: `${formatSources(result.hits)}\n\nQuestion: ${question}`,
+            prompt: `${formatSources(result.hits)}\n\n${focusPath ? `The question is about the file ${JSON.stringify(focusPath)}.\n` : ''}Question: ${question}`,
             history,
             signal,
           },

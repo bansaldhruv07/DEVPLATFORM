@@ -65,12 +65,17 @@ Socket events: the client sends `board:join`, `board:leave` and `task:dragging`.
 | `repoindexes` | Repository, commit, status, progress | Unique per user and repository |
 | `chunks` | Code, line range, embedding, hash | Vectors reused by content hash |
 | `reviews` | Findings and parsed diff | Validated before saving |
+| `analyses` | Generated documents and issue analyses | Deleted with their index |
 | `aiusages` | Tokens, latency, outcome | Deleted after 90 days |
 
 ## Key flows
 
-**Indexing:** check the repository is public → queue a job → read the tree at one commit → filter and
-prioritise files → split at code boundaries → embed within the rate limit → store → push progress by socket.
+**Indexing:** check access → queue a job → read the tree at one commit → filter and prioritise files → keep
+the pieces of files whose Git blob hash is unchanged, download and split the rest → embed only new text,
+within the rate limit → store → push progress by socket.
+
+**Analyses:** documents gather the manifest and the results of several searches; issue analysis retrieves
+twelve parts and drops any file the model names that was not among them.
 
 **Asking:** check ownership and quota → embed the question → rank chunks → send the top eight as numbered
 sources → stream sources, then the answer → the interface turns `[n]` into links to those lines.

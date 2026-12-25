@@ -104,24 +104,56 @@ export const runIndex = async (
       throw new AppError(422, 'No supported source files were found in this repository.');
     }
 
-    const chunks: Array<{ path: string; language: string; startLine: number; endLine: number; content: string }> = [];
+    type Piece = { path: string; language: string; startLine: number; endLine: number; content: string; blob?: string };
+    const chunks: Piece[] = [];
     let used = 0;
+    let reused = 0;
+
+    // Pieces of the files indexed last time, keyed by path and blob hash.
+    const before = new Map<string, Piece[]>();
+    for (const chunk of await Chunk.find({ indexId }).select('path language startLine endLine content blob -_id').lean()) {
+      if (!chunk.blob) continue;
+      const key = `${chunk.path}@${chunk.blob}`;
+      const { path, language, startLine, endLine, content, blob } = chunk;
+      before.set(key, [...(before.get(key) ?? []), { path, language, startLine, endLine, content, blob }]);
+    }
+    const unchanged = (file: { path: string; sha?: string }) =>
+      file.sha ? before.get(`${file.path}@${file.sha}`) : undefined;
 
     for (let i = 0; i < selected.length && chunks.length < env.INDEX_MAX_CHUNKS; i += DOWNLOAD_CONCURRENCY) {
       const batch = selected.slice(i, i + DOWNLOAD_CONCURRENCY);
+      // Only changed or new files are downloaded.
       const contents = await Promise.all(
-        batch.map((file) => github.getFile(owner, repo, sha, file.path).catch(() => null))
+        batch.map((file) =>
+          unchanged(file) ? null : github.getFile(owner, repo, sha, file.path).catch(() => null)
+        )
       );
 
       contents.forEach((content, n) => {
+        const file = batch[n];
+        const room = Math.max(env.INDEX_MAX_CHUNKS - chunks.length, 0);
+        const kept = unchanged(file);
+        if (kept) {
+          const pieces = [...kept].sort((a, b) => a.startLine - b.startLine).slice(0, room);
+          if (pieces.length === 0) return;
+          used++;
+          reused++;
+          chunks.push(...pieces);
+          return;
+        }
         // A NUL byte means this is a binary file with a text extension.
         if (content === null || content.includes('\u0000')) return;
-        const room = env.INDEX_MAX_CHUNKS - chunks.length;
-        const pieces = chunkFile(content).slice(0, Math.max(room, 0));
+        const pieces = chunkFile(content).slice(0, room);
         if (pieces.length === 0) return;
         used++;
-        const path = batch[n].path;
-        chunks.push(...pieces.map((piece) => ({ path, language: languageOf(path)!, ...piece })));
+        chunks.push(
+          ...pieces.map((piece) => ({
+            path: file.path,
+            language: languageOf(file.path)!,
+            blob: file.sha,
+            ...piece,
+          }))
+        );
       });
 
       await report('fetching', 5 + (45 * Math.min(i + batch.length, selected.length)) / selected.length);
@@ -189,6 +221,7 @@ export const runIndex = async (
       description: info.description ?? '',
       mode: embeddedCount ? 'hybrid' : 'keyword',
       fileCount: used,
+      reusedFiles: reused,
       chunkCount: chunks.length,
       embeddedCount,
       waiting: false,

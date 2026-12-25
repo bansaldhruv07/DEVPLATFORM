@@ -28,6 +28,8 @@ interface SearchOptions {
   /** Stops one large file from filling every slot. */
   perFile?: number;
   strategy?: Strategy;
+  /** Always include the best parts of this file, for questions about it. */
+  focusPath?: string;
 }
 
 const CANDIDATES = 40;
@@ -63,8 +65,30 @@ export class Retriever {
     );
   }
 
+  /** The parts of one file, closest to the question first, then in file order. */
+  private fromFile(path: string, query: string, queryVector: number[] | null, limit: number): Hit[] {
+    const words = new Set(tokenize(query));
+    return this.documents
+      .filter((doc) => doc.path === path)
+      .map((document) => {
+        const similarity = queryVector && document.embedding.length ? dot(queryVector, document.embedding) : null;
+        const overlap = tokenize(document.content).filter((t) => words.has(t)).length;
+        return { document, similarity, score: similarity ?? overlap, keywordRank: null, vectorRank: null };
+      })
+      .sort((a, b) => b.score - a.score || a.document.startLine - b.document.startLine)
+      .slice(0, limit)
+      .sort((a, b) => a.document.startLine - b.document.startLine);
+  }
+
   search(query: string, queryVector: number[] | null, options: SearchOptions = {}): Hit[] {
-    const { limit = 8, perFile = 3 } = options;
+    const { limit = 8, perFile = 3, focusPath } = options;
+    if (focusPath) {
+      const focused = this.fromFile(focusPath, query, queryVector, Math.ceil(limit / 2));
+      const others = this.search(query, queryVector, { ...options, focusPath: undefined, limit })
+        .filter((hit) => hit.document.path !== focusPath)
+        .slice(0, limit - focused.length);
+      return [...focused, ...others];
+    }
     // Without a query vector only keyword search is possible.
     const strategy = queryVector ? (options.strategy ?? chooseStrategy(query)) : 'keyword';
 

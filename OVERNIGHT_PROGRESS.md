@@ -50,4 +50,12 @@
 - Verified: 101/101 backend tests, lint clean, both builds, 20/20 browser checks (repository checks use real GitHub)
 - **Not verified:** a real GitHub sign-in or private repository (no OAuth credentials)
 
-## Phase 5: AI code intelligence and RAG — in progress
+## Phase 5: AI code intelligence and RAG — complete (verified 26 Dec 2026)
+
+- Incremental indexing by Git blob hash: an unchanged repository downloads and embeds nothing
+- Questions about a chosen file, from the repository browser
+- Architecture, README and API documents from the code; issue analysis that drops unretrieved files; both saved
+- Verified: 108/108 backend tests, lint clean, both builds, 7/7 browser checks using real GitHub and Gemini
+- Retrieval ranking is unchanged; the evaluation will be re-run in phase 8
+
+## Phase 6: background jobs and real time — in progress

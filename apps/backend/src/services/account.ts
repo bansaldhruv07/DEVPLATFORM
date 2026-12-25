@@ -1,4 +1,5 @@
 import { AiUsage } from '../models/AiUsage';
+import { Analysis } from '../models/Analysis';
 import { Board } from '../models/Board';
 import { Chunk } from '../models/Chunk';
 import { RepoIndex } from '../models/RepoIndex';
@@ -44,6 +45,7 @@ export const deleteAccount = async (userId: string) => {
   await Chunk.deleteMany({ indexId: { $in: indexes.map((i) => i._id) } });
   await Promise.all([
     RepoIndex.deleteMany({ userId }),
+    Analysis.deleteMany({ userId }),
     Repository.deleteMany({ userId }),
     Review.deleteMany({ userId }),
     AiUsage.deleteMany({ userId }),

@@ -1,6 +1,8 @@
 import { Schema, model, Types } from 'mongoose';
 
-export const AI_FEATURES = ['ask', 'review', 'planner', 'explain', 'debug', 'summary', 'index'] as const;
+export const AI_FEATURES = [
+  'ask', 'review', 'planner', 'explain', 'debug', 'summary', 'index', 'document', 'issue',
+] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
 const RETENTION_SECONDS = 90 * 24 * 60 * 60;

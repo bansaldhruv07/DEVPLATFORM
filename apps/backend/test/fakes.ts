@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { z } from 'zod';
 import type { AiProvider, EmbedKind, GenerateRequest, StreamEvent } from '../src/ai/provider';
 import { tokenize } from '../src/rag/tokenize';
@@ -60,7 +61,12 @@ export const fakeGitHub: GitHubApi = {
   },
   getCommitSha: async () => 'abc123',
   getTree: async () =>
-    Object.entries(FILES).map(([path, content]) => ({ path, type: 'blob' as const, size: content.length })),
+    Object.entries(FILES).map(([path, content]) => ({
+      path,
+      type: 'blob' as const,
+      size: content.length,
+      sha: createHash('sha1').update(content).digest('hex'),
+    })),
   getFile: async (_o, _r, _s, path) => {
     if (!(path in FILES)) throw notFound('Not found on GitHub. Is it public?');
     return FILES[path];
@@ -69,6 +75,12 @@ export const fakeGitHub: GitHubApi = {
   getCommitActivity: async () => [{ week: 0, total: 4 }],
   getReadme: async () => FILES['README.md'],
   getContributorCount: async () => 2,
+  getIssue: async (_o, _r, number) => ({
+    title: 'Sessions are not refreshed',
+    body: 'refreshSession rejects a valid token',
+    html_url: `https://github.com/acme/sample/issues/${number}`,
+    state: 'open',
+  }),
   getBranches: async () => [
     { name: 'main', commit: { sha: 'abc123' } },
     { name: 'dev', commit: { sha: 'def456' } },

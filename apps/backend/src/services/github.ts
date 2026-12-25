@@ -22,6 +22,7 @@ export interface TreeEntry {
   path: string;
   type: 'blob' | 'tree' | 'commit';
   size?: number;
+  sha?: string;
 }
 
 export interface CommitWeek {
@@ -40,6 +41,13 @@ export interface PullFile {
   filename: string;
   status: string;
   patch?: string;
+}
+
+export interface Issue {
+  title: string;
+  body: string | null;
+  html_url: string;
+  state: string;
 }
 
 export interface Branch {
@@ -66,6 +74,7 @@ export interface GitHubApi {
   getPull(owner: string, repo: string, number: number): Promise<PullRequest>;
   getPullFiles(owner: string, repo: string, number: number): Promise<PullFile[]>;
   getBranches(owner: string, repo: string): Promise<Branch[]>;
+  getIssue(owner: string, repo: string, number: number): Promise<Issue>;
   getCommits(owner: string, repo: string, sha: string): Promise<Commit[]>;
 }
 
@@ -102,6 +111,14 @@ export const isSafePath = (path: string) =>
   !path.includes('\\') &&
   path.split('/').every((part) => part !== '' && part !== '.' && part !== '..');
 
+export const parseIssueUrl = (input: string) => {
+  const match = ISSUE_URL.exec(input.trim());
+  if (!match || /^\.+$/.test(match[2])) {
+    throw badRequest('Enter an issue link, like https://github.com/owner/name/issues/42');
+  }
+  return { owner: match[1], repo: match[2], number: Number(match[3]) };
+};
+
 export const parsePullUrl = (input: string) => {
   const match = PULL_URL.exec(input.trim());
   if (!match || /^\.+$/.test(match[2])) {
@@ -109,6 +126,10 @@ export const parsePullUrl = (input: string) => {
   }
   return { owner: match[1], repo: match[2], number: Number(match[3]) };
 };
+
+const ISSUE_URL = new RegExp(
+  `^(?:https?://)?(?:www\\.)?github\\.com/(${OWNER})/(${REPO})/issues/(\\d{1,8})(?:[/?#].*)?$`
+);
 
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
@@ -228,6 +249,10 @@ export class GitHubClient implements GitHubApi {
     if (last) return Number(last[1]);
     if (response.status === 204) return 0;
     return ((await response.json()) as unknown[]).length;
+  }
+
+  getIssue(owner: string, repo: string, number: number) {
+    return this.json<Issue>(`/repos/${owner}/${repo}/issues/${number}`);
   }
 
   getBranches(owner: string, repo: string) {

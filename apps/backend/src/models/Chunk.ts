@@ -11,6 +11,8 @@ const chunkSchema = new Schema({
   embedding: { type: [Number], default: [] },
   /** Hash of the embedding model and input, used to reuse vectors when re-indexing. */
   hash: { type: String, required: true, index: true },
+  /** Git's hash of the whole file. An unchanged one means nothing to download. */
+  blob: { type: String },
   expiresAt: { type: Date },
 });
 

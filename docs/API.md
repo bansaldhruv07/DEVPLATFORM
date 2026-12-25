@@ -92,7 +92,7 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 | --- | --- |
 | `GET /indexes`, `GET /indexes/:id`, `DELETE /indexes/:id` | |
 | `POST /indexes` | `url` |
-| `POST /indexes/:id/ask` (stream) | `question`, `history` (up to 8 turns) |
+| `POST /indexes/:id/ask` (stream) | `question`, `history` (up to 8 turns), optional `focusPath` |
 | `GET /reviews`, `GET /reviews/:id`, `DELETE /reviews/:id` | |
 | `POST /reviews` | `url` of a public pull request, or `diff` |
 | `POST /planner` | `goal`, optional `indexId` |
@@ -101,6 +101,9 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 | `POST /repos/health` | `url` |
 | `POST /repos/summary` (stream) | `url` |
 | `GET /insights` | |
+| `GET /analyses`, `GET, DELETE /analyses/:id` | |
+| `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
+| `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |
 
 ## Data migrations
 

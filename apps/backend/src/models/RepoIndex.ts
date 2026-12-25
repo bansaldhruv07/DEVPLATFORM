@@ -19,6 +19,8 @@ const repoIndexSchema = new Schema(
     /** "hybrid" when embeddings exist; "keyword" if the embedding API was unavailable. */
     mode: { type: String, enum: ['hybrid', 'keyword'], default: 'hybrid' },
     fileCount: { type: Number, default: 0 },
+    /** Files taken from the previous index because they had not changed. */
+    reusedFiles: { type: Number, default: 0 },
     chunkCount: { type: Number, default: 0 },
     embeddedCount: { type: Number, default: 0 },
     /** Set while indexing pauses for the embedding rate limit. */
