@@ -112,12 +112,8 @@ Set `TEST_REDIS_URL` to also run the Redis queue and relay tests.
 
 ## Deploy
 
-1. **MongoDB Atlas:** create a cluster and a database user, allow network access, copy the connection string.
-2. **Render:** New → Blueprint → this repository. [render.yaml](render.yaml) creates the API and its queue.
-   Enter `MONGODB_URI`, `GEMINI_API_KEY`, `GITHUB_TOKEN` and `CLIENT_URL` when asked.
-3. **Vercel:** import the repository with root directory `apps/frontend`, and set
-   `NEXT_PUBLIC_API_URL` to the Render URL.
-4. Set `CLIENT_URL` on Render to the exact Vercel production URL, then redeploy.
+Vercel for the web app, Render for the API and queue, MongoDB Atlas for data. Follow
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), including its checks after the first deployment.
 
 ## Known limitations
 

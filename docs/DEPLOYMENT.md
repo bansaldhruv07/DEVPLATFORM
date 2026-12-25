@@ -1,0 +1,64 @@
+# Deployment
+
+The web app runs on Vercel, the API on Render, data in MongoDB Atlas, and the queue in a Redis-compatible
+store. **This version has not been deployed.** The steps below are prepared but unverified in production.
+
+## Before you start
+
+- [render.yaml](../render.yaml) creates the API and its queue. If your host deploys a branch automatically,
+  merging or pushing to that branch releases it.
+- Everyone who is signed in will have to sign in once more, because the session format changed.
+- If you have data from the first version of the app, back it up, then run
+  `npm run migrate -w apps/backend` (shows changes) and `npm run migrate -w apps/backend -- --apply`.
+
+## Steps
+
+1. **MongoDB Atlas:** create a cluster and a database user, allow access from your API host, and copy the
+   connection string.
+2. **Render:** New → Blueprint → this repository. Enter `MONGODB_URI`, `CLIENT_URL`, `GEMINI_API_KEY` and
+   `GITHUB_TOKEN` when asked. The JWT secrets are generated.
+3. **Vercel:** import the repository with root directory `apps/frontend` and set `NEXT_PUBLIC_API_URL` to the
+   Render URL. It is compiled into the app, so redeploy after changing it.
+4. Set `CLIENT_URL` on Render to the exact Vercel production URL (https, no trailing slash) and redeploy.
+
+The API will not start in production without Redis, with JWT secrets that are short or equal, or with a
+`CLIENT_URL` that is not a public https address. The queue's eviction policy must be `noeviction`.
+
+## GitHub sign-in (optional)
+
+Register a GitHub App with read-only **Contents** permission and the callback URL
+`<CLIENT_URL>/api/v1/auth/github/callback`. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
+`TOKEN_ENCRYPTION_KEY` (32 characters or more) on the API. The button appears when all three are set. Test a
+sign-in and a private repository afterwards: neither has been tried against GitHub yet.
+
+## Running the worker separately (optional)
+
+Indexing runs inside the API by default. To move it out, run a second service with the same variables:
+
+```
+npm run start:worker -w apps/backend
+```
+
+and set `RUN_WORKER=false` on the API. Check your host's pricing for background services first.
+
+## After the first deployment
+
+1. `GET /health` answers `ok` and `GET /ready` answers `ready`.
+2. Sign in, reload the page (you should stay signed in), sign out.
+3. Index a small repository and watch it on the Jobs screen.
+4. **Check the proxy hop count**, which decides whose address the rate limits see:
+   - Find your own public IP address.
+   - Sign in, open any screen, and read the `ip` field in the API log for `/api/v1/auth/login` and for
+     `/api/v1/boards`.
+   - `/boards` comes straight from your browser, so it should show your address. If it shows something else,
+     there are more proxies than `TRUST_PROXY` allows for: raise it by one and check again.
+   - `/auth/login` passes through Vercel first and may show Vercel's address. That means sign-up and demo
+     limits are shared by all visitors. Raising `TRUST_PROXY` to cover the extra hop would let someone calling
+     the API directly choose their own address, so only do that if the direct route is closed to them.
+     Password guessing stays limited either way, because sign-in is also limited per account.
+
+## Rolling back
+
+Redeploy the previous commit on each host. The data migration rewrites tasks from the first version (it moves
+them to their creator's board and removes the old `assignee` field), so restore your backup if you need to go
+back to that version.
