@@ -16,7 +16,7 @@ import { User } from '../models/User';
 import { publicIndex } from '../rag/indexer';
 import { chooseStrategy, formatSources, Hit } from '../rag/retriever';
 import { parseRepoUrl } from '../services/github';
-import { createJobRun } from '../services/jobs';
+import { createJobRun, publicJob } from '../services/jobs';
 import { assertStillReadable } from '../services/indexAccess';
 import { BUSY_STATUSES, claimIndex } from '../services/indexClaim';
 import { MAX_ATTEMPTS } from '../queue/indexQueue';
@@ -80,7 +80,7 @@ export const searchIndex = async (
 };
 
 export const indexRoutes = (deps: Deps) => {
-  const { env, tokens, cache, ai, github, githubFor, queue, retrievers } = deps;
+  const { env, tokens, cache, ai, github, githubFor, queue, retrievers, realtime } = deps;
   const router = Router();
   router.use(authenticate(tokens));
 
@@ -162,6 +162,8 @@ export const indexRoutes = (deps: Deps) => {
       }
 
       const job = await createJobRun(index, MAX_ATTEMPTS);
+      // Announced before it is queued, so that this can never arrive after "running".
+      realtime.toUser(String(index.userId), 'job:update', publicJob(job));
       try {
         await queue.enqueue(index.id, job.id);
       } catch {

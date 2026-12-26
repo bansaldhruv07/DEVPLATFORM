@@ -150,6 +150,7 @@ export const jobRoutes = ({ tokens, cache, ai, queue, realtime }: Deps) => {
       if (!index) throw busy;
 
       const next = await createJobRun(index, MAX_ATTEMPTS, 'retry');
+      realtime.toUser(user.userId, 'job:update', publicJob(next));
       try {
         await queue.enqueue(index.id, next.id);
       } catch {

@@ -139,10 +139,10 @@ export default function JobsPage() {
     (next: JobRun) => {
       // Keep what only the list knows, such as whether this is the newest run.
       setItems((list) => list.map((j) => (j.id === next.id ? { ...j, ...next } : j)));
-      // The totals are worked out by the server, so fetch them again.
-      if (!['running', 'retrying'].includes(next.status)) reload();
+      // A run that is not listed yet has to be fetched. So do the totals when one starts or ends.
+      if (!items.some((j) => j.id === next.id) || !['running', 'retrying'].includes(next.status)) reload();
     },
-    [setItems, reload]
+    [items, setItems, reload]
   );
   useSocketEvent<JobRun>(socket, 'job:update', changed);
 

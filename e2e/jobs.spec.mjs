@@ -62,7 +62,8 @@ export default async function jobs({ newUser, step, shot }) {
   await step('a waiting job can be cancelled', page, async () => {
     // Jobs run one at a time here, so the second waits behind the first.
     await indexRepository('expressjs/cors');
-    await page.getByRole('button', { name: 'expressjs/cors' }).waitFor();
+    // The list shows the owner and the name on separate lines.
+    await page.getByRole('button', { name: /expressjs\/\s*cors/ }).waitFor();
     await indexRepository('pallets/itsdangerous');
     await goTo(page, 'Jobs');
     const row = history.getByRole('listitem').filter({ hasText: 'pallets/itsdangerous' }).first();

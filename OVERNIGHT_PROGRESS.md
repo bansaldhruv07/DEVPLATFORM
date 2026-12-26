@@ -156,3 +156,30 @@ Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is st
 - Model answers capped (`AI_MAX_OUTPUT_TOKENS`); architecture document now names risks
 - Passed: backend lint; conversation, intelligence, API, database, auth-required and core tests; 7/7 browser
   checks (conversations, intelligence) using real GitHub and Gemini
+
+### Phase 6: complete
+- A queued or running indexing job can be cancelled (refused while results are being saved); a run has a time
+  limit (`INDEX_TIMEOUT_SECONDS`); the Jobs screen has Cancel and a Cancelled filter; it and the bell reload
+  after a reconnect. AI generation stays as ordinary streamed requests, not queued, because someone is waiting
+- Passed: backend lint; 5 new cancel tests; job, queue and socket tests; both builds
+- Browser: 4/4 jobs checks with real GitHub and Gemini, after fixing a real bug the check found: a job created
+  elsewhere did not appear on an open Jobs screen until it finished. Jobs are now announced when queued
+
+### Phase 7: complete
+- Task due dates; board search, filters and sorting; "Assigned to you" on the overview; assignment
+  notifications; per-kind notification settings; "ready" notice if you leave during a review or issue analysis
+- Search across projects, tasks, repositories, conversations, analyses and reviews (palette and its own page)
+- Fixed: saved analyses of a private repository stayed readable after GitHub access was lost
+- Passed: lint; 191/191 backend tests with a real Redis, none skipped; 5/5 new browser checks, no console errors
+
+### Phase 8: in progress
+- Done: `docs/SECURITY.md`, `docs/TESTING.md`, environment variable table, backup and monitoring notes, web
+  security headers, journey spec, measurements (below), dependency and secret checks
+- Measured on this laptop, production build, board of 500 tasks, 40 sequential requests: p95 board 59 ms
+  (278 KB uncompressed), search 21 ms, insights 30 ms, other lists under 20 ms. Web pages load 221 to 389 KB of
+  compressed JavaScript
+- Browser checks so far: 28/31 of the non-GitHub specs; the 3 failures connect a real repository
+- Remaining: GitHub-dependent browser checks, handoff, final report
+
+A mistake of mine during this run: one command also started a second full test run in the background. I
+stopped that process tree and reran the affected tests alone.
