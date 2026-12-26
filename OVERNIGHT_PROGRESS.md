@@ -75,3 +75,18 @@
 - Saved analyses and reviews open directly from a link
 - Verified: 117/117 backend tests, lint clean, both builds, 31/31 browser checks in one run
   (including: a new account sees its first actions, and the overview fits a phone)
+
+## Phase 8: QA and deployment readiness — done except container builds (verified 26 Dec 2026)
+
+- Fresh clone: `npm ci`, lint, 119/119 tests and both builds pass. The first web build failed because Google
+  Fonts could not be reached; the retry passed
+- Browser suite: 31/31 in one run with a separate worker. Application code has not changed since that run
+- Security: no secrets found in tracked files or local commits; every private route refuses a missing or forged
+  session (new test)
+- Advisories: 5 moderate, none fixed here. 3 inside BullMQ 5; 2 in `nodemon`'s `minimatch` (development only)
+- Retrieval evaluation re-run: Hit@1 80%, Hit@5 98%, MRR 0.865 on 156 chunks (was 86% on 96 chunks)
+- `docs/DEPLOYMENT.md` written, including the proxy hop check
+- Mistake, corrected: while adding the access test I overwrote the existing `test/access.test.ts`. The drop in
+  the test count showed it; the committed file was restored unchanged and the new test has its own file
+- **Not verified:** container builds and the Compose worker (Docker was not running), the CI run, a real
+  deployment, the proxy hop count, GitHub sign-in, browsers other than Edge, screen readers

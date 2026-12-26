@@ -24,21 +24,26 @@ A one-click demo account (with sample data, deleted after 24 hours) lets visitor
 
 ## Retrieval quality
 
-Measured with `npm run eval` on this project's own backend (54 files, 96 chunks) using 50 labelled queries:
+Measured with `npm run eval` on this project's own backend (79 files, 156 chunks) using 50 labelled queries:
 30 plain-language questions and 20 exact-name lookups. Model: `gemini-embedding-001`, 768 dimensions.
+Last run 26 December 2026.
 
 | Strategy | Hit@1 | Hit@5 | MRR@5 |
 | --- | --- | --- | --- |
-| Keyword only (BM25) | 68.0% | 96.0% | 0.782 |
-| Vector only | 86.0% | 98.0% | 0.909 |
-| Equal-weight hybrid (RRF) | 84.0% | 98.0% | 0.902 |
-| **What the app does** (route by query shape) | **86.0%** | **98.0%** | **0.917** |
+| Keyword only (BM25) | 60.0% | 88.0% | 0.711 |
+| Vector only | 78.0% | 96.0% | 0.851 |
+| Equal-weight hybrid (RRF) | 72.0% | 96.0% | 0.817 |
+| **What the app does** (route by query shape) | **80.0%** | **98.0%** | **0.865** |
 
-Equal-weight fusion did **not** beat vector search on plain-language questions (83.3% against 86.7% Hit@1),
-so the app orders those by vector similarity and fuses only short identifier lookups.
+Equal-weight fusion did **not** beat vector search on plain-language questions (60.0% against 73.3% Hit@1),
+so the app orders those by vector similarity and fuses only short identifier lookups, where fusion did best
+(90.0% against 85.0%).
+
+An earlier run on a smaller version of the backend (54 files, 96 chunks) scored 86% Hit@1. The same questions
+score lower now that more files compete for each answer, which is worth knowing before quoting either figure.
 
 Limits of this measurement: the corpus is small, the author of the code also wrote the questions, and the
-routing rule was chosen on the same set it is reported on. Treat the figures as directional.
+routing rule was chosen using these questions. Treat the figures as directional.
 
 ## Architecture
 
@@ -108,7 +113,8 @@ With Docker instead: put `GEMINI_API_KEY` in a root `.env`, then `docker compose
 | `npm run build` | Production builds |
 | `npm run eval` | Retrieval evaluation (needs `GEMINI_API_KEY`) |
 
-Set `TEST_REDIS_URL` to also run the Redis queue and relay tests.
+Set `TEST_REDIS_URL` to also run the Redis queue and relay tests. The web build downloads its fonts from Google Fonts, so it
+needs network access.
 
 ## Deploy
 

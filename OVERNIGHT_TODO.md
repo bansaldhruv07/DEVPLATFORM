@@ -55,12 +55,16 @@ Check: a new account sees real activity after its first actions.
 
 ## Phase 8: QA and deployment readiness
 Check: full browser run passes; container images build if Docker is running; deployment guide is current.
-- [ ] Full regression, security pass, documentation
-- [ ] Proxy hop check instructions (A6); no deployment without permission
+- [x] Full regression, security pass, documentation
+- [x] Proxy hop check instructions (A6); no deployment without permission
+- [ ] Container images build (blocked: Docker was not running)
 
 ## Deferred (needs the owner or a later decision)
 - [ ] Replace the rejected `GITHUB_TOKEN` in `apps/backend/.env`
 - [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
+- [ ] 2 moderate advisories in `nodemon`'s `minimatch` (development only)
+- [ ] Run `docker compose up --build` once Docker is running
+- [ ] Review the branch, then merge to `main` and push (may trigger a deployment)
 - [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)
 - [ ] Apply the data migration to the real database: `npm run migrate -w apps/backend -- --apply` (1 task)
