@@ -37,6 +37,7 @@ POST /analyses/issues/${ID}
 GET /auth/sessions
 DELETE /auth/sessions/${ID}
 POST /auth/logout-all
+POST /auth/email/resend
 GET /boards
 POST /boards
 POST /boards/join

@@ -7,6 +7,7 @@ import type { CacheStore } from './services/cache';
 import type { GitHubApi } from './services/github';
 import type { GitHubFor } from './services/githubAccess';
 import type { GitHubOAuth } from './services/githubOAuth';
+import type { Mailer } from './services/mailer';
 import type { Tokens } from './services/tokens';
 
 /**
@@ -23,6 +24,8 @@ export interface Deps {
   githubFor?: GitHubFor;
   /** Present only when GitHub sign-in is configured. */
   oauth?: GitHubOAuth;
+  /** Present only when account email can be delivered. */
+  mailer?: Mailer;
   ai: AiGateway;
   realtime: Realtime;
   queue: IndexQueue;

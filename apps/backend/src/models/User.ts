@@ -9,6 +9,8 @@ const userSchema = new Schema(
     /** Incremented on logout, which invalidates every refresh token issued before it. */
     tokenVersion: { type: Number, default: 0 },
     isDemo: { type: Boolean, default: false },
+    /** True once the person has shown that the address is theirs. */
+    emailVerified: { type: Boolean, default: false },
     /** False for accounts created through GitHub, which have no password of their own. */
     hasPassword: { type: Boolean, default: true },
     github: {

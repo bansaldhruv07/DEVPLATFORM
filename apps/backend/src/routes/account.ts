@@ -3,9 +3,11 @@ import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { Deps } from '../deps';
 import { badRequest, notFound } from '../lib/errors';
+import { newPassword } from '../lib/password';
 import { parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
+import { EmailToken } from '../models/EmailToken';
 import { Session } from '../models/Session';
 import { User, UserDoc } from '../models/User';
 import { deleteAccount } from '../services/account';
@@ -16,7 +18,7 @@ const nameSchema = z.strictObject({
 const passwordSchema = z.strictObject({
   // Not needed by an account that does not have a password yet.
   currentPassword: z.string().max(200).default(''),
-  newPassword: z.string().min(8, 'Use at least 8 characters').max(72),
+  newPassword,
 });
 const deleteSchema = z.strictObject({ password: z.string().max(200).optional() });
 
@@ -26,6 +28,7 @@ const profile = (user: UserDoc) => ({
   email: user.email,
   isDemo: user.isDemo,
   hasPassword: user.hasPassword,
+  emailVerified: user.emailVerified,
   githubLogin: user.github?.login ?? null,
   createdAt: user.get('createdAt'),
 });
@@ -74,6 +77,8 @@ export const accountRoutes = ({ env, tokens, cache, realtime }: Deps) => {
 
     // Anyone signed in elsewhere has to use the new password.
     await Session.deleteMany({ userId, _id: { $ne: sid } });
+    // A reset link asked for earlier must not be able to undo this.
+    await EmailToken.deleteMany({ userId, purpose: 'reset' });
     res.json({ success: true });
   });
 

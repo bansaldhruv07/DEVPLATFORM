@@ -25,7 +25,17 @@ export const auth = {
   register: (body: { name: string; email: string; password: string }) =>
     startSession('/register', body),
   demo: () => startSession('/demo'),
-  providers: async () => (await authClient.get<{ data: { github: boolean } }>('/providers')).data.data,
+  providers: async () =>
+    (await authClient.get<{ data: { github: boolean; email: boolean } }>('/providers')).data.data,
+  forgotPassword: async (email: string) => {
+    await authClient.post('/password/forgot', { email });
+  },
+  resetPassword: async (token: string, password: string) => {
+    await authClient.post('/password/reset', { token, password });
+  },
+  verifyEmail: async (token: string) => {
+    await authClient.post('/email/verify', { token });
+  },
   /** Ends the session, then reloads so that nothing stays in memory. */
   logout: async () => {
     await authClient.post('/logout');

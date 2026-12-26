@@ -2,16 +2,21 @@ import { Router, Request, Response, CookieOptions } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import type { Deps } from '../deps';
+import logger from '../config/logger';
+import { allowedOrigins } from '../config/env';
 import { AppError, notFound, unauthorized } from '../lib/errors';
+import { newPassword } from '../lib/password';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { User, UserDoc } from '../models/User';
+import { sendVerification } from '../services/accountEmails';
 import { createBoard } from '../services/boards';
 import { createDemoUser } from '../services/demo';
 import { createSessions } from '../services/sessions';
 import { createVault } from '../services/crypto';
 import { githubAuthRoutes } from './githubAuth';
+import { recoveryRoutes } from './recovery';
 
 const COOKIE = 'dp_refresh';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,8 +27,7 @@ const email = z.string().trim().toLowerCase().pipe(z.email('Enter a valid email 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50),
   email,
-  // bcrypt only reads the first 72 bytes, so longer passwords would be misleading.
-  password: z.string().min(8, 'Password must be at least 8 characters').max(72),
+  password: newPassword,
 });
 
 const loginSchema = z.object({ email, password: z.string().min(1, 'Password is required').max(200) });
@@ -39,7 +43,7 @@ const publicUser = (user: UserDoc) => ({
 });
 
 export const authRoutes = (deps: Deps) => {
-  const { env, tokens, cache, realtime, oauth } = deps;
+  const { env, tokens, cache, realtime, oauth, mailer } = deps;
   const router = Router();
   const sessions = createSessions(tokens, env.SESSION_MAX_DAYS * DAY_MS);
   // Password guessing must not become possible just because the counter is unavailable.
@@ -95,10 +99,12 @@ export const authRoutes = (deps: Deps) => {
     }
   };
 
-  // Lets the interface decide whether to offer GitHub.
+  // Lets the interface decide what to offer: GitHub, and anything that needs email.
   router.get('/providers', (_req, res) => {
-    res.json({ success: true, data: { github: Boolean(oauth) } });
+    res.json({ success: true, data: { github: Boolean(oauth), email: Boolean(mailer) } });
   });
+
+  router.use(recoveryRoutes(deps));
 
   if (oauth && env.TOKEN_ENCRYPTION_KEY) {
     router.use(
@@ -137,6 +143,12 @@ export const authRoutes = (deps: Deps) => {
       }
 
       await createBoard(user.id, 'My board');
+      // Not awaited: a slow or failing mail provider must not stop anyone signing up.
+      if (mailer) {
+        void sendVerification(mailer, allowedOrigins(env)[0], user).catch((error: Error) =>
+          logger.warn('Could not send a confirmation email', { error: error.message })
+        );
+      }
       await signIn(req, res, user, 201);
     }
   );

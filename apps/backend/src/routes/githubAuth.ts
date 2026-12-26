@@ -105,6 +105,7 @@ export const githubAuthRoutes = ({ env }: Deps, { oauth, vault, currentSession, 
           email: profile.email,
           password: randomBytes(32).toString('base64url'),
           hasPassword: false,
+          emailVerified: true, // GitHub only hands over an address it has verified.
           github: { id: profile.id, login: profile.login },
         });
         await createBoard(user.id, 'My board');

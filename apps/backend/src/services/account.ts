@@ -2,6 +2,7 @@ import { AiUsage } from '../models/AiUsage';
 import { Analysis } from '../models/Analysis';
 import { Board } from '../models/Board';
 import { Chunk } from '../models/Chunk';
+import { EmailToken } from '../models/EmailToken';
 import { JobRun } from '../models/JobRun';
 import { Notification } from '../models/Notification';
 import { RepoIndex } from '../models/RepoIndex';
@@ -54,6 +55,7 @@ export const deleteAccount = async (userId: string) => {
     Review.deleteMany({ userId }),
     AiUsage.deleteMany({ userId }),
     Session.deleteMany({ userId }),
+    EmailToken.deleteMany({ userId }),
   ]);
   await User.deleteOne({ _id: userId });
 

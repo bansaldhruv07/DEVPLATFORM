@@ -44,6 +44,9 @@ const schema = z.object({
   GITHUB_CLIENT_SECRET: z.string().optional(),
   /** Encrypts GitHub tokens in the database. Changing it disconnects every account. */
   TOKEN_ENCRYPTION_KEY: z.string().min(32, 'must be at least 32 characters').optional(),
+  /** Account email (password reset, address confirmation) is on only when both are set. */
+  RESEND_API_KEY: z.string().optional(),
+  MAIL_FROM: z.string().optional(),
 
   AI_DAILY_LIMIT: count(150),
   AI_DEMO_DAILY_LIMIT: count(30),
@@ -92,9 +95,13 @@ export const loadEnv = (source: Record<string, string | undefined> = process.env
   const parsed = schema.safeParse(cleaned);
 
   const problems = parsed.success
-    ? parsed.data.NODE_ENV === 'production'
-      ? productionProblems(parsed.data)
-      : []
+    ? [
+        ...(parsed.data.NODE_ENV === 'production' ? productionProblems(parsed.data) : []),
+        // Half a mail setup would silently leave people unable to reset a password.
+        ...(Boolean(parsed.data.RESEND_API_KEY) !== Boolean(parsed.data.MAIL_FROM)
+          ? ['RESEND_API_KEY and MAIL_FROM: set both, or neither']
+          : []),
+      ]
     : parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`);
 
   if (!parsed.success || problems.length) {

@@ -17,6 +17,7 @@ interface Profile {
   email: string;
   isDemo: boolean;
   hasPassword: boolean;
+  emailVerified: boolean;
   githubLogin: string | null;
   createdAt: string;
 }
@@ -75,6 +76,39 @@ function ProfileForm({ profile }: { profile: Profile }) {
       </Field>
       <Button type="submit" busy={busy} disabled={!changed}>Save name</Button>
     </form>
+  );
+}
+
+function EmailStatus({ verified }: { verified: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState(false);
+
+  if (verified) {
+    return (
+      <p className="mt-4">
+        <Badge tone="good">email confirmed</Badge>
+      </p>
+    );
+  }
+
+  const send = async () => {
+    setBusy(true);
+    try {
+      await api.post('/auth/email/resend');
+      setSent(true);
+      toast.success('Confirmation link sent.');
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warn/40 bg-warn-soft px-3.5 py-3">
+      <p className="text-sm">{sent ? 'Check your inbox for the link.' : 'Your email address is not confirmed.'}</p>
+      <Button size="sm" busy={busy} disabled={sent} onClick={send}>Send confirmation link</Button>
+    </div>
   );
 }
 
@@ -259,9 +293,16 @@ export default function SettingsPage() {
   const user = useAuth((s) => s.user)!;
   const profile = useResource<Profile>('/account');
   const [githubEnabled, setGithubEnabled] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(false);
 
   useEffect(() => {
-    auth.providers().then((p) => setGithubEnabled(p.github)).catch(() => {});
+    auth
+      .providers()
+      .then((p) => {
+        setGithubEnabled(p.github);
+        setEmailEnabled(Boolean(p.email));
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -274,6 +315,7 @@ export default function SettingsPage() {
         {profile.error && <ErrorNote onRetry={profile.reload}>{profile.error}</ErrorNote>}
         {profile.loading && <Skeleton className="h-40" />}
         {profile.data && <ProfileForm profile={profile.data} />}
+        {profile.data && emailEnabled && !user.isDemo && <EmailStatus verified={profile.data.emailVerified} />}
       </Section>
       <Section title="Appearance" description="Saved in this browser.">
         <Appearance />

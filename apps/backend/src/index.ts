@@ -15,6 +15,7 @@ import { RetrieverStore } from './rag/store';
 import { Realtime, silentRealtime } from './realtime/events';
 import { createSocketServer } from './realtime/socket';
 import { MemoryCache, RedisCache } from './services/cache';
+import { createMailer } from './services/mailer';
 import { createTokens } from './services/tokens';
 
 const STALE_AFTER_MS = 30 * 60 * 1000;
@@ -36,6 +37,7 @@ const main = async () => {
 
   const { ai, github, githubFor, oauth } = createServices(env, cache);
   const tokens = createTokens(env);
+  const mailer = createMailer(env);
 
   // The socket server needs the HTTP server, which needs the app, so wire it up late.
   let live: Realtime = silentRealtime;
@@ -68,6 +70,7 @@ const main = async () => {
     ai: Boolean(env.GEMINI_API_KEY),
     githubToken: Boolean(env.GITHUB_TOKEN),
     githubSignIn: Boolean(oauth),
+    email: env.RESEND_API_KEY ? 'resend' : mailer ? 'printed to this log' : 'off',
     worker: env.RUN_WORKER ? 'in this process' : 'separate',
     allowedOrigins: allowedOrigins(env).length,
   });
@@ -79,6 +82,7 @@ const main = async () => {
     github,
     githubFor,
     oauth,
+    mailer,
     ai,
     realtime,
     queue,

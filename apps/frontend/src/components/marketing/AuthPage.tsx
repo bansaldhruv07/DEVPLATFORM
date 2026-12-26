@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
@@ -20,6 +20,10 @@ const destination = () => {
   return next && /^\/dashboard(\/|\?|$)/.test(next) ? next : '/dashboard';
 };
 
+const never = () => () => {};
+/** True on the way back from choosing a new password. */
+const justReset = () => new URLSearchParams(window.location.search).has('reset');
+
 export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const router = useRouter();
   const registering = mode === 'register';
@@ -28,6 +32,12 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
   const [errors, setErrors] = useState<Partial<typeof form>>({});
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
+  const [canReset, setCanReset] = useState(false);
+  const reset = useSyncExternalStore(never, justReset, () => false);
+
+  useEffect(() => {
+    if (!registering) auth.providers().then((p) => setCanReset(Boolean(p.email))).catch(() => {});
+  }, [registering]);
 
   useEffect(() => {
     if (status === 'signedIn') router.replace(destination());
@@ -81,6 +91,11 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
 
           <form onSubmit={submit} noValidate className="mt-8 space-y-4">
             {problem && <ErrorNote>{problem}</ErrorNote>}
+            {reset && !problem && (
+              <p role="status" className="rounded-md border border-good/40 bg-good-soft px-3.5 py-3 text-sm text-good">
+                Your password was changed. Sign in with the new one.
+              </p>
+            )}
             {registering && (
               <Field label="Name" error={errors.name}>
                 {(p) => <input {...p} {...bind('name')} autoComplete="name" className={`${inputClass} h-11`} />}
@@ -94,6 +109,13 @@ export function AuthPage({ mode }: { mode: 'login' | 'register' }) {
                 <input {...p} {...bind('password')} type="password" autoComplete={registering ? 'new-password' : 'current-password'} className={`${inputClass} h-11`} />
               )}
             </Field>
+            {canReset && !registering && (
+              <p className="text-right text-sm">
+                <Link href="/forgot-password" className="text-cobalt underline underline-offset-2">
+                  Forgot your password?
+                </Link>
+              </p>
+            )}
             <Button type="submit" variant="primary" size="lg" busy={busy} className="w-full">
               {registering ? 'Create account' : 'Sign in'}
             </Button>
