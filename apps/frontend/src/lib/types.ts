@@ -303,6 +303,8 @@ export interface Analysis extends AnalysisSummary {
 export type JobStatus = 'queued' | 'running' | 'retrying' | 'succeeded' | 'failed';
 
 export interface JobRun {
+  /** In a list: this is the newest run of its repository. */
+  latest?: boolean;
   id: string;
   indexId: string;
   repository: string;

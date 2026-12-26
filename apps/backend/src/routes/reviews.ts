@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { reviewSystem } from '../ai/prompts';
 import type { Deps } from '../deps';
 import { badRequest, notFound } from '../lib/errors';
+import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
@@ -115,20 +116,24 @@ export const reviewRoutes = ({ tokens, cache, ai, github }: Deps) => {
   );
 
   router.get('/', async (req, res) => {
-    const reviews = await Review.find({ userId: currentUser(req).userId })
-      .select('title verdict createdAt stats findings')
-      .sort({ createdAt: -1 })
-      .limit(20);
+    const { limit, cursor } = parse(z.object(pageFields(20)), req.query);
+    const rows = await Review.find({ userId: currentUser(req).userId, ...olderThan(cursor) })
+      // Only enough of each finding to count them.
+      .select('title verdict createdAt findings.severity')
+      .sort(NEWEST_FIRST)
+      .limit(limit + 1);
+    const { items, nextCursor } = toPage(rows, limit);
 
     res.json({
       success: true,
-      data: reviews.map((r) => ({
+      data: items.map((r) => ({
         id: r.id,
         title: r.title,
         verdict: r.verdict,
         createdAt: r.get('createdAt'),
         findingCount: (r.findings as unknown[]).length,
       })),
+      meta: { nextCursor },
     });
   });
 

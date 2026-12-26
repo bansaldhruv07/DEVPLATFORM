@@ -18,6 +18,7 @@ const boardSchema = new Schema(
   { timestamps: true }
 );
 
+boardSchema.index({ ownerId: 1 });
 boardSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Board = model('Board', boardSchema);

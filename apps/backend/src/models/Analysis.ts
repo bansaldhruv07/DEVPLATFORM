@@ -35,7 +35,8 @@ const analysisSchema = new Schema(
   { timestamps: true, suppressReservedKeysWarning: true }
 );
 
-analysisSchema.index({ userId: 1, createdAt: -1 });
+analysisSchema.index({ userId: 1, createdAt: -1, _id: -1 });
+analysisSchema.index({ indexId: 1 });
 analysisSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Analysis = model('Analysis', analysisSchema);

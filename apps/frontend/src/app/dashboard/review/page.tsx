@@ -6,13 +6,13 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ArrowUpRight, CircleCheck, GitPullRequest, ListPlus, MessageSquare, OctagonAlert, ScanSearch, Trash2 } from 'lucide-react';
 import { api, errorMessage, get, post } from '@/lib/api';
 import { cx, duration, timeAgo } from '@/lib/format';
-import { useResource } from '@/lib/hooks';
+import { usePaged } from '@/lib/hooks';
 import type { Review, ReviewSummary, Severity, Verdict } from '@/lib/types';
 import { BoardPicker } from '@/components/board/BoardPicker';
 import { useBoards } from '@/components/board/useBoards';
 import { DiffView, findingId, SEVERITY_TONE } from '@/components/review/DiffView';
 import { SAMPLE_DIFF } from '@/components/review/sample';
-import { Badge, Button, EmptyState, ErrorNote, Field, PageHeader, Segmented, inputClass } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorNote, LoadMore, Field, PageHeader, Segmented, inputClass } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 
 const SEVERITIES: Severity[] = ['critical', 'major', 'minor', 'nit'];
@@ -53,6 +53,8 @@ function Reviewing() {
   );
 }
 
+const summaries = (page: ReviewSummary[]) => page;
+
 export default function ReviewPage() {
   // Reading the query string needs a Suspense boundary for static rendering.
   return (
@@ -72,7 +74,7 @@ function ReviewScreen() {
   const [problem, setProblem] = useState('');
   const [filter, setFilter] = useState<Severity | 'all'>('all');
   const [added, setAdded] = useState<Set<number>>(new Set());
-  const history = useResource<ReviewSummary[]>('/reviews');
+  const history = usePaged<ReviewSummary[], ReviewSummary>('/reviews', summaries);
   const boards = useBoards();
 
   const show = (next: Review | null) => {
@@ -214,7 +216,7 @@ function ReviewScreen() {
             {history.error && <ErrorNote onRetry={history.reload}>{history.error}</ErrorNote>}
             {history.data?.length === 0 && <p className="text-sm text-ink-3">None yet.</p>}
             <ul className="space-y-1.5">
-              {history.data?.map((item) => (
+              {history.items.map((item) => (
                 <li key={item.id} className={cx('flex items-start gap-1 rounded-md border bg-surface', review?.id === item.id ? 'border-cobalt' : 'border-rule')}>
                   <button onClick={() => open(item.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
                     <span className="block truncate text-sm font-medium">{item.title}</span>
@@ -228,6 +230,7 @@ function ReviewScreen() {
                 </li>
               ))}
             </ul>
+            <LoadMore show={history.hasMore} busy={history.loadingMore} onClick={history.loadMore} />
           </section>
         </div>
 

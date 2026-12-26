@@ -112,5 +112,8 @@ export const errorMessage = (error: unknown): string => {
 
 /** GET a resource and unwrap the response envelope. */
 export const get = async <T>(url: string) => (await api.get<{ data: T }>(url)).data.data;
+/** Like `get`, but keeps what the server says about further pages. */
+export const getPage = async <T>(url: string) =>
+  (await api.get<{ data: T; meta?: { nextCursor: string | null } }>(url)).data;
 export const post = async <T>(url: string, body?: unknown) =>
   (await api.post<{ data: T }>(url, body)).data.data;

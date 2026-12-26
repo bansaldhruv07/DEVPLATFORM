@@ -7,12 +7,12 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api, errorMessage, get, post } from '@/lib/api';
 import { cx, timeAgo } from '@/lib/format';
-import { useResource } from '@/lib/hooks';
+import { usePaged, useResource } from '@/lib/hooks';
 import { useStream } from '@/lib/stream';
 import type { Analysis, AnalysisSummary, RepoIndex } from '@/lib/types';
 import { BoardPicker } from '@/components/board/BoardPicker';
 import { useBoards } from '@/components/board/useBoards';
-import { Badge, Button, EmptyState, ErrorNote, Field, PageHeader, Segmented, Skeleton, inputClass } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorNote, Field, LoadMore, PageHeader, Segmented, Skeleton, inputClass } from '@/components/ui';
 import { CopyButton, Markdown } from '@/components/ui/Code';
 import { toast } from '@/components/ui/Toaster';
 
@@ -23,6 +23,8 @@ const DOCUMENTS = [
 ] as const;
 
 const CONFIDENCE = { low: 'warn', medium: 'cobalt', high: 'good' } as const;
+
+const summaries = (page: AnalysisSummary[]) => page;
 
 const download = (name: string, content: string) => {
   const url = URL.createObjectURL(new Blob([content], { type: 'text/markdown' }));
@@ -114,7 +116,7 @@ export default function AnalysesPage() {
 function AnalysesScreen() {
   const requested = useSearchParams().get('open');
   const indexes = useResource<RepoIndex[]>('/indexes');
-  const history = useResource<AnalysisSummary[]>('/analyses');
+  const history = usePaged<AnalysisSummary[], AnalysisSummary>('/analyses', summaries);
   const ready = indexes.data?.filter((i) => i.status === 'ready') ?? [];
   const [chosen, setChosen] = useState('');
   const indexId = chosen || ready[0]?.id || '';
@@ -256,7 +258,7 @@ function AnalysesScreen() {
               {history.error && <ErrorNote onRetry={history.reload}>{history.error}</ErrorNote>}
               {history.data?.length === 0 && <p className="text-sm text-ink-3">Nothing yet.</p>}
               <ul className="space-y-1.5">
-                {history.data?.map((item) => (
+                {history.items.map((item) => (
                   <li key={item.id} className={cx('flex items-start gap-1 rounded-md border bg-surface', open?.id === item.id ? 'border-cobalt' : 'border-rule')}>
                     <button onClick={() => show(item.id)} className="min-w-0 flex-1 px-3 py-2 text-left">
                       <span className="block truncate text-sm font-medium">{item.title}</span>
@@ -268,6 +270,7 @@ function AnalysesScreen() {
                   </li>
                 ))}
               </ul>
+              <LoadMore show={history.hasMore} busy={history.loadingMore} onClick={history.loadMore} />
             </section>
           </div>
 

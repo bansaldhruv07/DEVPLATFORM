@@ -6,11 +6,11 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, Cog, RotateCcw } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
 import { cx, duration, timeAgo } from '@/lib/format';
-import { useResource } from '@/lib/hooks';
+import { usePaged, useResource } from '@/lib/hooks';
 import { useSocket, useSocketEvent } from '@/lib/socket';
 import type { JobList, JobRun, JobStatus } from '@/lib/types';
 import { Stat, Ticker } from '@/components/charts/Figures';
-import { Badge, Button, EmptyState, ErrorNote, PageHeader, Skeleton, Tone } from '@/components/ui';
+import { Badge, Button, EmptyState, ErrorNote, LoadMore, PageHeader, Segmented, Skeleton, Tone } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 
 const TONE: Record<JobStatus, Tone> = {
@@ -117,23 +117,31 @@ function Row({ job, onRetry, retrying }: { job: JobRun; onRetry?: () => void; re
   );
 }
 
+type Filter = 'all' | 'failed' | 'succeeded';
+const jobsOf = (page: JobList) => page.jobs;
+
 export default function JobsPage() {
-  const { data, error, loading, reload, setData } = useResource<JobList>('/jobs');
+  const [filter, setFilter] = useState<Filter>('all');
+  const { data, items, error, loading, reload, setItems, hasMore, loadingMore, loadMore } = usePaged<JobList, JobRun>(
+    filter === 'all' ? '/jobs' : `/jobs?status=${filter}`,
+    jobsOf
+  );
   const { socket, connected } = useSocket();
   const [retrying, setRetrying] = useState('');
 
   const changed = useCallback(
     (next: JobRun) => {
-      setData((list) => ({ ...list, jobs: list.jobs.map((j) => (j.id === next.id ? next : j)) }));
+      // Keep what only the list knows, such as whether this is the newest run.
+      setItems((list) => list.map((j) => (j.id === next.id ? { ...j, ...next } : j)));
       // The totals are worked out by the server, so fetch them again.
       if (!['running', 'retrying'].includes(next.status)) reload();
     },
-    [setData, reload]
+    [setItems, reload]
   );
   useSocketEvent<JobRun>(socket, 'job:update', changed);
 
   // Polling covers queued jobs and a live connection that is down.
-  const busy = data?.jobs.some(isActive) ?? false;
+  const busy = items.some(isActive);
   useEffect(() => {
     if (!busy) return;
     const timer = setInterval(reload, connected ? 10_000 : 3_000);
@@ -153,10 +161,6 @@ export default function JobsPage() {
   };
 
   const stats = data?.stats;
-  // Jobs arrive newest first. Only the latest run of a repository can be run again.
-  const latest = new Set(
-    data?.jobs.filter((job, i, all) => all.findIndex((other) => other.indexId === job.indexId) === i).map((job) => job.id)
-  );
 
   return (
     <>
@@ -167,7 +171,7 @@ export default function JobsPage() {
       {error && <ErrorNote onRetry={reload}>{error}</ErrorNote>}
       {loading && <Skeleton className="h-64" />}
 
-      {data && data.jobs.length === 0 && (
+      {stats?.total === 0 && (
         <EmptyState
           icon={<Cog />}
           title="No jobs yet"
@@ -177,7 +181,7 @@ export default function JobsPage() {
         </EmptyState>
       )}
 
-      {stats && data.jobs.length > 0 && (
+      {stats && stats.total > 0 && (
         <div className="space-y-5">
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Running now"><Ticker value={stats.active} /></Stat>
@@ -186,16 +190,35 @@ export default function JobsPage() {
             <Stat label="Median duration" index={3} note="Successful runs">{duration(stats.medianMs)}</Stat>
           </div>
 
-          <ul aria-label="Job history" className="panel">
-            {data.jobs.map((job) => (
-              <Row
-                key={job.id}
-                job={job}
-                retrying={retrying === job.id}
-                onRetry={latest.has(job.id) ? () => retry(job.id) : undefined}
-              />
-            ))}
-          </ul>
+          <Segmented
+            label="Show"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: 'All' },
+              { value: 'failed', label: 'Failed' },
+              { value: 'succeeded', label: 'Succeeded' },
+            ]}
+          />
+
+          {items.length === 0 ? (
+            <p className="text-sm text-ink-3">No {filter} jobs.</p>
+          ) : (
+            <div>
+              <ul aria-label="Job history" className="panel">
+                {items.map((job) => (
+                  <Row
+                    key={job.id}
+                    job={job}
+                    retrying={retrying === job.id}
+                    // Only the newest run of a repository can be run again.
+                    onRetry={job.latest ? () => retry(job.id) : undefined}
+                  />
+                ))}
+              </ul>
+              <LoadMore show={hasMore} busy={loadingMore} onClick={loadMore} />
+            </div>
+          )}
         </div>
       )}
     </>

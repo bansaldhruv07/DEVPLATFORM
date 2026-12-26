@@ -15,7 +15,7 @@ const notificationSchema = new Schema(
   { timestamps: true }
 );
 
-notificationSchema.index({ userId: 1, createdAt: -1 });
+notificationSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: RETENTION_SECONDS });
 
 export const Notification = model('Notification', notificationSchema);

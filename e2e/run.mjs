@@ -1,7 +1,7 @@
 /** Runs the browser checks. Pass names to run some of them: `npm run e2e -- auth boards`. */
 import { createSuite } from './harness.mjs';
 
-const ALL = ['auth', 'recovery', 'boards', 'repositories', 'intelligence', 'jobs', 'dashboard', 'settings', 'navigation'];
+const ALL = ['auth', 'recovery', 'paging', 'boards', 'repositories', 'intelligence', 'jobs', 'dashboard', 'settings', 'navigation'];
 const chosen = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 
 const suite = await createSuite();

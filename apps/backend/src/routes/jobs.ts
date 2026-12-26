@@ -1,17 +1,57 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import type { Deps } from '../deps';
 import { AppError, badRequest, notFound } from '../lib/errors';
+import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
-import { JobRun } from '../models/JobRun';
+import { JOB_STATUSES, JobRun } from '../models/JobRun';
 import { Notification } from '../models/Notification';
 import { MAX_ATTEMPTS } from '../queue/indexQueue';
+import { BUSY_STATUSES, claimIndex } from '../services/indexClaim';
 import { createJobRun, publicJob } from '../services/jobs';
 import { publicNotification } from '../services/notifications';
 import { percentile } from '../services/stats';
 import { loadIndex } from './indexes';
+
+const listQuery = z.object({ ...pageFields(50), status: z.enum(JOB_STATUSES).optional() });
+const ID = z.string().regex(/^[a-f0-9]{24}$/i, 'Not a valid id');
+
+/** Totals over every job kept, not only the ones on this page. */
+const jobStats = async (userId: string) => {
+  const [counts, recent] = await Promise.all([
+    JobRun.aggregate<{ _id: string; count: number }>([
+      { $match: { userId: new Types.ObjectId(userId) } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    JobRun.find({ userId, status: 'succeeded', durationMs: { $gt: 0 } })
+      .select('durationMs')
+      .sort(NEWEST_FIRST)
+      .limit(50)
+      .lean(),
+  ]);
+  const of = (...statuses: string[]) =>
+    counts.filter((c) => statuses.includes(c._id)).reduce((sum, c) => sum + c.count, 0);
+  return {
+    total: of(...JOB_STATUSES),
+    succeeded: of('succeeded'),
+    failed: of('failed'),
+    active: of('queued', 'running', 'retrying'),
+    medianMs: percentile(recent.map((j) => j.durationMs!), 50),
+  };
+};
+
+/** The newest run of each repository on a page: only that one can be run again. */
+const latestRuns = async (userId: string, indexIds: Types.ObjectId[]) => {
+  const newest = await JobRun.aggregate<{ jobId: Types.ObjectId }>([
+    { $match: { userId: new Types.ObjectId(userId), indexId: { $in: indexIds } } },
+    { $sort: NEWEST_FIRST },
+    { $group: { _id: '$indexId', jobId: { $first: '$_id' } } },
+  ]);
+  return new Set(newest.map((n) => String(n.jobId)));
+};
 
 export const jobRoutes = ({ tokens, cache, ai, queue }: Deps) => {
   const router = Router();
@@ -25,20 +65,20 @@ export const jobRoutes = ({ tokens, cache, ai, queue }: Deps) => {
 
   router.get('/', async (req, res) => {
     const { userId } = currentUser(req);
-    const jobs = await JobRun.find({ userId }).select('-log').sort({ createdAt: -1 }).limit(50);
-    const durations = jobs.flatMap((j) => (j.status === 'succeeded' && j.durationMs ? [j.durationMs] : []));
+    const { limit, cursor, status } = parse(listQuery, req.query);
+    const [rows, stats] = await Promise.all([
+      JobRun.find({ userId, ...(status ? { status } : {}), ...olderThan(cursor) })
+        .select('-log')
+        .sort(NEWEST_FIRST)
+        .limit(limit + 1),
+      jobStats(userId),
+    ]);
+    const { items, nextCursor } = toPage(rows, limit);
+    const latest = await latestRuns(userId, items.map((j) => j.indexId));
     res.json({
       success: true,
-      data: {
-        jobs: jobs.map((j) => publicJob(j)),
-        stats: {
-          total: jobs.length,
-          succeeded: jobs.filter((j) => j.status === 'succeeded').length,
-          failed: jobs.filter((j) => j.status === 'failed').length,
-          active: jobs.filter((j) => ['queued', 'running', 'retrying'].includes(j.status)).length,
-          medianMs: percentile(durations, 50),
-        },
-      },
+      data: { jobs: items.map((j) => ({ ...publicJob(j), latest: latest.has(j.id) })), stats },
+      meta: { nextCursor },
     });
   });
 
@@ -55,13 +95,12 @@ export const jobRoutes = ({ tokens, cache, ai, queue }: Deps) => {
       const job = await load(objectId(req.params.jobId), user.userId);
       if (job.status !== 'failed') throw badRequest('Only a failed job can be run again');
 
-      const index = await loadIndex(String(job.indexId), user.userId);
-      if (['queued', 'fetching', 'embedding'].includes(index.status)) {
-        throw new AppError(409, 'This repository is already being indexed', 'busy');
-      }
+      const found = await loadIndex(String(job.indexId), user.userId);
+      const busy = new AppError(409, 'This repository is already being indexed', 'busy');
+      if (BUSY_STATUSES.includes(found.status)) throw busy;
       await ai.consumeQuota(user);
-      index.set({ status: 'queued', progress: 0, error: undefined });
-      await index.save();
+      const index = await claimIndex(found._id);
+      if (!index) throw busy;
 
       const next = await createJobRun(index, MAX_ATTEMPTS, 'retry');
       try {
@@ -85,18 +124,25 @@ export const notificationRoutes = ({ tokens }: Deps) => {
 
   router.get('/', async (req, res) => {
     const { userId } = currentUser(req);
-    const [items, unread] = await Promise.all([
-      Notification.find({ userId }).sort({ createdAt: -1 }).limit(30),
+    const { limit, cursor } = parse(z.object(pageFields(30)), req.query);
+    const [rows, unread] = await Promise.all([
+      Notification.find({ userId, ...olderThan(cursor) }).sort(NEWEST_FIRST).limit(limit + 1),
       Notification.countDocuments({ userId, readAt: null }),
     ]);
-    res.json({ success: true, data: { items: items.map(publicNotification), unread } });
+    const { items, nextCursor } = toPage(rows, limit);
+    res.json({
+      success: true,
+      data: { items: items.map(publicNotification), unread },
+      meta: { nextCursor },
+    });
   });
 
   router.post('/read', async (req, res) => {
     const { userId } = currentUser(req);
-    const { id } = parse(z.strictObject({ id: z.string().optional() }), req.body);
+    // Leaving the id out means "all of them"; an empty or malformed one is a mistake.
+    const { id } = parse(z.strictObject({ id: ID.optional() }), req.body);
     await Notification.updateMany(
-      { userId, readAt: null, ...(id ? { _id: objectId(id) } : {}) },
+      { userId, readAt: null, ...(id ? { _id: id } : {}) },
       { readAt: new Date() }
     );
     res.json({ success: true });

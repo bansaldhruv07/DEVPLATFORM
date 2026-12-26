@@ -302,3 +302,14 @@ export function Dialog({
     document.body
   );
 }
+
+// ── Lists ──────────────────────────────────────────────────────────────────
+/** Shown under a list only when there are older records to fetch. */
+export function LoadMore({ show, busy, onClick }: { show: boolean; busy: boolean; onClick: () => void }) {
+  if (!show) return null;
+  return (
+    <Button size="sm" variant="ghost" className="mt-2 w-full" busy={busy} onClick={onClick}>
+      Load older
+    </Button>
+  );
+}

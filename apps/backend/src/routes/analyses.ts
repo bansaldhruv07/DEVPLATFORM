@@ -4,6 +4,7 @@ import { documentSystem, issueSystem } from '../ai/prompts';
 import type { Deps } from '../deps';
 import { badRequest, notFound } from '../lib/errors';
 import { streamEvents } from '../lib/sse';
+import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
@@ -11,6 +12,7 @@ import { Analysis } from '../models/Analysis';
 import { User } from '../models/User';
 import { formatSources, Hit, SearchDocument } from '../rag/retriever';
 import { parseIssueUrl } from '../services/github';
+import { assertStillReadable } from '../services/indexAccess';
 import { loadIndex, searchIndex } from './indexes';
 
 /** What each document is about, and the searches that find the code for it. */
@@ -84,19 +86,22 @@ export const analysisRoutes = (deps: Deps) => {
   };
 
   router.get('/', async (req, res) => {
-    const list = await Analysis.find({ userId: currentUser(req).userId })
+    const { limit, cursor } = parse(z.object(pageFields(30)), req.query);
+    const rows = await Analysis.find({ userId: currentUser(req).userId, ...olderThan(cursor) })
       .select('repository kind title createdAt')
-      .sort({ createdAt: -1 })
-      .limit(30);
+      .sort(NEWEST_FIRST)
+      .limit(limit + 1);
+    const { items, nextCursor } = toPage(rows, limit);
     res.json({
       success: true,
-      data: list.map((a) => ({
+      data: items.map((a) => ({
         id: a.id as string,
         repository: a.repository,
         kind: a.kind,
         title: a.title,
         createdAt: a.get('createdAt'),
       })),
+      meta: { nextCursor },
     });
   });
 
@@ -122,6 +127,7 @@ export const analysisRoutes = (deps: Deps) => {
     const index = await loadIndex(objectId(req.params.indexId), user.userId);
     const { kind } = parse(documentSchema, req.body);
     if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
+    await assertStillReadable(deps, index, user.userId);
     await ai.consumeQuota(user);
 
     await streamEvents(req, res, async ({ send, signal }) => {
@@ -170,6 +176,7 @@ export const analysisRoutes = (deps: Deps) => {
     const user = currentUser(req);
     const index = await loadIndex(objectId(req.params.indexId), user.userId);
     const input = parse(issueRequest, req.body);
+    await assertStillReadable(deps, index, user.userId);
 
     let title = '';
     let body = input.text ?? '';

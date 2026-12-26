@@ -65,7 +65,7 @@ const reviewSchema = new Schema(
   { timestamps: true, suppressReservedKeysWarning: true }
 );
 
-reviewSchema.index({ userId: 1, createdAt: -1 });
+reviewSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 reviewSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 export const Review = model('Review', reviewSchema);

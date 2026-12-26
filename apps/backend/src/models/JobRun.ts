@@ -34,7 +34,8 @@ const jobRunSchema = new Schema(
   { timestamps: true }
 );
 
-jobRunSchema.index({ userId: 1, createdAt: -1 });
+jobRunSchema.index({ userId: 1, createdAt: -1, _id: -1 });
+jobRunSchema.index({ indexId: 1 });
 jobRunSchema.index({ createdAt: 1 }, { expireAfterSeconds: RETENTION_SECONDS });
 
 export const JobRun = model('JobRun', jobRunSchema);
