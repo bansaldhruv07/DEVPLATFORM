@@ -16,6 +16,10 @@ const SKIPPED_DIRECTORIES = new Set([
 const SKIPPED_FILES =
   /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock|Cargo\.lock|poetry\.lock)$|\.(min\.js|min\.css|map|snap)$|\.d\.ts$|(^|\/)\.env/i;
 
+/** Files whose whole purpose is to hold credentials. */
+const SECRET_FILES =
+  /(^|\/)([\w.-]*credentials?[\w.-]*\.(json|ya?ml|toml)|[\w.-]*secrets?\.(json|ya?ml|toml)|[\w.-]*service[-_]?account[\w.-]*\.json|id_(rsa|dsa|ecdsa|ed25519)[\w.-]*|\.npmrc|\.pypirc|\.netrc|[\w.-]+\.(pem|key|p12|pfx|keystore))$/i;
+
 export const MAX_FILE_BYTES = 100_000;
 const MAX_DATA_FILE_BYTES = 20_000;
 
@@ -28,7 +32,7 @@ export const languageOf = (path: string): string | null => {
 /** Should this file be part of a code index? Excludes dependencies, builds, locks and secrets. */
 export const isIndexable = (path: string, size = 0): boolean => {
   if (path.split('/').some((part) => SKIPPED_DIRECTORIES.has(part))) return false;
-  if (SKIPPED_FILES.test(path)) return false;
+  if (SKIPPED_FILES.test(path) || SECRET_FILES.test(path)) return false;
 
   const language = languageOf(path);
   if (!language) return false;

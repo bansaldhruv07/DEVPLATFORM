@@ -14,6 +14,7 @@ export const createServices = (env: Env, cache: CacheStore) => {
         apiKey: env.GEMINI_API_KEY,
         models: env.GEMINI_MODELS.split(',').map((m) => m.trim()).filter(Boolean),
         embedModel: env.GEMINI_EMBED_MODEL,
+        maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS,
       })
     : new UnconfiguredProvider();
 

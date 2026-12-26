@@ -50,6 +50,8 @@ const schema = z.object({
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().optional(),
 
+  /** Ceiling on the length of one model answer, reasoning included. */
+  AI_MAX_OUTPUT_TOKENS: count(16_384),
   AI_DAILY_LIMIT: count(150),
   AI_DEMO_DAILY_LIMIT: count(30),
   /** Shared ceiling for all demo accounts, so a public demo cannot drain the API key. */

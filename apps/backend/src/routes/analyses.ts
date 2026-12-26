@@ -25,7 +25,7 @@ const DOCUMENTS = {
   architecture: {
     title: 'Architecture overview',
     queries: ['entry point application startup', 'routes controllers handlers', 'data models schema database', 'background jobs queue', 'error handling'],
-    ask: 'Explain the architecture: main components, how a request or run flows through them, the data model and notable design decisions.',
+    ask: 'Explain the architecture: main components, how a request or run flows through them, the data model and notable design decisions. End with the architectural risks you can see, most serious first, each naming the file it comes from.',
   },
   api: {
     title: 'API reference',

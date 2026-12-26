@@ -148,3 +148,11 @@ Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is st
 - Passed: backend lint; webhook, GitHub, project, auth-required, job, database and hardening tests (64);
   6/6 repository browser checks against the real GitHub API
 - Blocked: no GitHub OAuth credentials, so sign-in, the account list and real deliveries are untested
+
+### Phase 5: complete
+- Conversations are saved by the server, listed, reopened with their evidence, continued and deleted; the
+  browser no longer supplies history. A stopped answer is kept; a failed one is not
+- Credential files are skipped and common secret shapes blanked before storing, embedding or sending
+- Model answers capped (`AI_MAX_OUTPUT_TOKENS`); architecture document now names risks
+- Passed: backend lint; conversation, intelligence, API, database, auth-required and core tests; 7/7 browser
+  checks (conversations, intelligence) using real GitHub and Gemini

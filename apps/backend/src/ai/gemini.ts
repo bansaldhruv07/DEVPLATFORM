@@ -15,6 +15,7 @@ interface Options {
   apiKey: string;
   models: string[];
   embedModel: string;
+  maxOutputTokens: number;
 }
 
 const statusOf = (error: unknown): number | undefined =>
@@ -74,6 +75,7 @@ export class GeminiProvider implements AiProvider {
       config: {
         systemInstruction: request.system,
         temperature: request.temperature ?? 0.2,
+        maxOutputTokens: this.options.maxOutputTokens,
         abortSignal: request.signal ? AbortSignal.any([request.signal, timeout]) : timeout,
         ...extra,
       },

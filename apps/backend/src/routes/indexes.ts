@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { Types } from 'mongoose';
 import { z } from 'zod';
 import { askSystem } from '../ai/prompts';
 import type { Deps } from '../deps';
@@ -8,6 +9,7 @@ import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { Chunk } from '../models/Chunk';
+import { Conversation, MAX_EXCHANGES } from '../models/Conversation';
 import { RepoIndex } from '../models/RepoIndex';
 import { Analysis } from '../models/Analysis';
 import { User } from '../models/User';
@@ -26,11 +28,13 @@ const askSchema = z.object({
   question: z.string().trim().min(3, 'Ask a longer question').max(1000),
   /** The file the question is about, if any. */
   focusPath: z.string().max(500).optional(),
-  history: z
-    .array(z.object({ role: z.enum(['user', 'model']), text: z.string().max(8000) }))
-    .max(8)
-    .default([]),
+  /** Continue a saved conversation. Without it, a new one is started. */
+  conversationId: z.string().regex(/^[a-f0-9]{24}$/i, 'Not a valid id').optional(),
 });
+
+/** Earlier exchanges given to the model, and how much of each answer. */
+const HISTORY_EXCHANGES = 4;
+const HISTORY_ANSWER_CHARS = 8000;
 
 export const loadIndex = async (indexId: string, userId: string) => {
   const index = await RepoIndex.findOne({ _id: indexId, userId });
@@ -180,6 +184,7 @@ export const indexRoutes = (deps: Deps) => {
     const index = await loadIndex(objectId(req.params.indexId), currentUser(req).userId);
     await Chunk.deleteMany({ indexId: index._id });
     await Analysis.deleteMany({ indexId: index._id });
+    await Conversation.deleteMany({ indexId: index._id });
     await JobRun.deleteMany({ indexId: index._id });
     await index.deleteOne();
     retrievers.forget(index.id);
@@ -192,42 +197,91 @@ export const indexRoutes = (deps: Deps) => {
     async (req, res) => {
       const user = currentUser(req);
       const index = await loadIndex(objectId(req.params.indexId), user.userId);
-      const { question, history, focusPath } = parse(askSchema, req.body);
+      const { question, focusPath, conversationId } = parse(askSchema, req.body);
       if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
       await assertStillReadable(deps, index, user.userId);
+
+      // The server keeps the history, so a caller cannot invent what the model "said".
+      const saved = conversationId
+        ? await Conversation.findOne({ _id: conversationId, userId: user.userId, indexId: index._id })
+        : null;
+      if (conversationId && !saved) throw notFound('Conversation not found');
+      if (saved && saved.exchanges.length >= MAX_EXCHANGES) {
+        throw badRequest('This conversation is full. Start a new one.');
+      }
       await ai.consumeQuota(user);
+
+      const earlier = (saved?.exchanges ?? []).filter((e) => e.answer).slice(-HISTORY_EXCHANGES);
+      const history = earlier.flatMap((e) => [
+        { role: 'user' as const, text: e.question },
+        { role: 'model' as const, text: e.answer.slice(0, HISTORY_ANSWER_CHARS) },
+      ]);
+      const id = saved?.id ?? new Types.ObjectId().toString();
 
       await streamEvents(req, res, async ({ send, signal }) => {
         // A follow-up such as "and where is it called?" needs the previous question to search well.
-        const previous = history.filter((turn) => turn.role === 'user').at(-1)?.text;
+        const previous = earlier.at(-1)?.question;
         const query = previous ? `${previous}\n${question}` : question;
         const result = await searchIndex(deps, index, query, { limit: 8, signal, focusPath });
 
-        send('retrieval', {
+        const retrieval = {
           strategy: result.strategy,
           searched: result.searched,
           timings: result.timings,
           sources: result.hits.map((hit, i) => publicSource(hit, index, i)),
-        });
+        };
+        // The id is sent early, for a reader who stops before the end.
+        send('retrieval', { ...retrieval, conversationId: id });
+
+        let answer = '';
+        const keep = async (extra: { model?: string; latencyMs?: number; stopped?: boolean }) => {
+          const exchange = { question, answer, retrieval, ...extra };
+          if (saved) {
+            await Conversation.updateOne({ _id: saved._id }, { $push: { exchanges: exchange } });
+          } else {
+            const owner = await User.findById(user.userId).select('expiresAt');
+            await Conversation.create({
+              _id: id,
+              userId: user.userId,
+              indexId: index._id,
+              repository: `${index.owner}/${index.repo}`,
+              title: question.slice(0, 120),
+              exchanges: [exchange],
+              expiresAt: owner?.expiresAt,
+            });
+          }
+        };
 
         if (result.hits.length === 0) {
-          send('token', { text: 'Nothing in the indexed files matched that question. Try naming a function, file or feature.' });
-          send('done', {});
+          answer = 'Nothing in the indexed files matched that question. Try naming a function, file or feature.';
+          send('token', { text: answer });
+          await keep({});
+          send('done', { conversationId: id });
           return;
         }
 
-        const { model, usage, latencyMs } = await ai.stream(
-          user.userId,
-          'ask',
-          {
-            system: askSystem(`${index.owner}/${index.repo}`),
-            prompt: `${formatSources(result.hits)}\n\n${focusPath ? `The question is about the file ${JSON.stringify(focusPath)}.\n` : ''}Question: ${question}`,
-            history,
-            signal,
-          },
-          (text) => send('token', { text })
-        );
-        send('done', { model, usage, latencyMs });
+        try {
+          const { model, usage, latencyMs } = await ai.stream(
+            user.userId,
+            'ask',
+            {
+              system: askSystem(`${index.owner}/${index.repo}`),
+              prompt: `${formatSources(result.hits)}\n\n${focusPath ? `The question is about the file ${JSON.stringify(focusPath)}.\n` : ''}Question: ${question}`,
+              history,
+              signal,
+            },
+            (text) => {
+              answer += text;
+              send('token', { text });
+            }
+          );
+          await keep({ model, latencyMs, stopped: signal.aborted });
+          send('done', { model, usage, latencyMs, conversationId: id });
+        } catch (error) {
+          // Stopping part-way keeps what had arrived; a failure of the model keeps nothing.
+          if (signal.aborted && answer) await keep({ stopped: true });
+          throw error;
+        }
       });
     }
   );

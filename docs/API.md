@@ -174,7 +174,8 @@ For a private repository, asking, planning and analysing check that you can stil
 | --- | --- |
 | `GET /indexes`, `GET /indexes/:id`, `DELETE /indexes/:id` | |
 | `POST /indexes` | `url`. Simultaneous requests start one job |
-| `POST /indexes/:id/ask` (stream) | `question`, `history` (up to 8 turns), optional `focusPath` |
+| `POST /indexes/:id/ask` (stream) | `question`, optional `conversationId` and `focusPath`. `done` names the conversation |
+| `GET /conversations?indexId=`, `GET, DELETE /conversations/:id` | Saved questions and answers; the list is paged |
 | `GET /reviews`, `GET /reviews/:id`, `DELETE /reviews/:id` | |
 | `POST /reviews` | `url` of a public pull request, or `diff` |
 | `POST /planner` | `goal`, optional `indexId` |

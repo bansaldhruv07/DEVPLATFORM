@@ -47,6 +47,7 @@ const main = async () => {
     const provider = new GeminiProvider({
       apiKey,
       models: [],
+      maxOutputTokens: 1024,
       embedModel: process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001',
     });
     const embedPaced = async (texts: string[], kind: 'document' | 'query') => {

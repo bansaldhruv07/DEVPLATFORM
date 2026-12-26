@@ -3,15 +3,18 @@
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { ArrowUp, FileCode2, FileSearch, MessagesSquare, Square, X } from 'lucide-react';
+import { ArrowUp, FileCode2, FileSearch, History as HistoryIcon, MessagesSquare, Plus, RotateCw, Square, X } from 'lucide-react';
+import { errorMessage, get } from '@/lib/api';
 import { useStream } from '@/lib/stream';
 import { cx, duration } from '@/lib/format';
-import type { AiRun, Retrieval } from '@/lib/types';
+import type { AiRun, Conversation, Retrieval } from '@/lib/types';
+import { History } from '@/components/ask/History';
 import { RepoList } from '@/components/ask/RepoList';
 import { SourcePanel } from '@/components/ask/SourcePanel';
 import { useIndexes } from '@/components/ask/useIndexes';
 import { Button, Dialog, EmptyState, ErrorNote, PageHeader } from '@/components/ui';
 import { CopyButton, Markdown } from '@/components/ui/Code';
+import { toast } from '@/components/ui/Toaster';
 
 interface Exchange {
   id: number;
@@ -51,6 +54,10 @@ function AskScreen() {
     if (requested) setChosen(requested);
   }
   const [threads, setThreads] = useState<Record<string, Exchange[]>>({});
+  /** The saved conversation each repository's thread belongs to, once the server has one. */
+  const [saved, setSaved] = useState<Record<string, string | undefined>>({});
+  const pending = useRef<string | undefined>(undefined);
+  const [history, setHistory] = useState(false);
   const [question, setQuestion] = useState('');
   const [focus, setFocus] = useState<{ exchange: number; source: number | null } | null>(null);
   const [drawer, setDrawer] = useState(false);
@@ -76,13 +83,7 @@ function AskScreen() {
 
     const indexId = selected.id;
     const id = ++nextId.current;
-    const history = thread
-      .filter((e) => e.answer)
-      .slice(-4)
-      .flatMap((e) => [
-        { role: 'user', text: e.question },
-        { role: 'model', text: e.answer.slice(0, 8000) },
-      ]);
+    pending.current = undefined;
 
     const update = (change: (e: Exchange) => Exchange) =>
       setThreads((all) => ({
@@ -98,11 +99,63 @@ function AskScreen() {
     setFocus({ exchange: id, source: null });
     pinned.current = true;
 
-    void start(`/indexes/${indexId}/ask`, { question: value, history, focusPath: focusFile ?? undefined }, (event, data) => {
-      if (event === 'retrieval') update((e) => ({ ...e, retrieval: data }));
+    const body = { question: value, conversationId: saved[indexId], focusPath: focusFile ?? undefined };
+    void start(`/indexes/${indexId}/ask`, body, (event, data) => {
+      if (event === 'retrieval') {
+        pending.current = data.conversationId;
+        update((e) => ({ ...e, retrieval: data }));
+      }
       if (event === 'token') update((e) => ({ ...e, answer: e.answer + data.text }));
-      if (event === 'done') update((e) => ({ ...e, run: data, status: 'done' }));
+      if (event === 'done') {
+        setSaved((all) => ({ ...all, [indexId]: data.conversationId }));
+        update((e) => ({ ...e, run: data, status: 'done' }));
+      }
     }).then(() => update((e) => (e.status === 'working' ? { ...e, status: 'stopped' } : e)));
+  };
+
+  /** Stop, keeping the conversation: the server saves whatever had already arrived. */
+  const halt = () => {
+    const conversation = pending.current;
+    if (selected && conversation && thread.at(-1)?.answer) {
+      setSaved((all) => ({ ...all, [selected.id]: conversation }));
+    }
+    stop();
+  };
+
+  const reset = () => {
+    stop();
+    setError('');
+    setFocus(null);
+  };
+
+  const startNew = () => {
+    if (!selected) return;
+    reset();
+    setThreads((all) => ({ ...all, [selected.id]: [] }));
+    setSaved((all) => ({ ...all, [selected.id]: undefined }));
+  };
+
+  const openSaved = async (conversationId: string) => {
+    setHistory(false);
+    try {
+      const conversation = await get<Conversation>(`/conversations/${conversationId}`);
+      reset();
+      setThreads((all) => ({
+        ...all,
+        [conversation.indexId]: conversation.exchanges.map((e) => ({
+          id: ++nextId.current,
+          question: e.question,
+          answer: e.answer,
+          retrieval: e.retrieval,
+          run: { model: e.model, latencyMs: e.latencyMs },
+          status: e.stopped ? 'stopped' : 'done',
+        })),
+      }));
+      setSaved((all) => ({ ...all, [conversation.indexId]: conversation.id }));
+      pinned.current = true;
+    } catch (cause) {
+      toast.error(errorMessage(cause));
+    }
   };
 
   const cite = (exchange: number, source: number) => {
@@ -134,7 +187,7 @@ function AskScreen() {
             selectedId={selected?.id ?? null}
             onSelect={(id) => {
               if (id !== selected?.id) {
-                stop();
+                halt();
                 setError('');
                 setFocus(null);
               }
@@ -147,6 +200,16 @@ function AskScreen() {
         </section>
 
         <section aria-label="Conversation" className="panel marked flex h-[calc(100dvh-16.5rem)] min-h-[28rem] flex-col">
+          {selected && (
+            <div className="flex items-center justify-end gap-1 border-b border-rule px-2 py-1.5">
+              <Button size="sm" variant="ghost" onClick={() => setHistory(true)}>
+                <HistoryIcon className="size-3.5" aria-hidden /> History
+              </Button>
+              <Button size="sm" variant="ghost" onClick={startNew} disabled={thread.length === 0}>
+                <Plus className="size-3.5" aria-hidden /> New conversation
+              </Button>
+            </div>
+          )}
           <div
             ref={scroller}
             onScroll={(e) => {
@@ -229,6 +292,12 @@ function AskScreen() {
                         <p className="text-sm text-ink-3">No answer was produced.</p>
                       )}
 
+                      {exchange.status === 'stopped' && !running && exchange.id === thread.at(-1)?.id && (
+                        <Button size="sm" className="mt-2" onClick={() => ask(exchange.question)}>
+                          <RotateCw className="size-3.5" aria-hidden /> Ask again
+                        </Button>
+                      )}
+
                       {exchange.status !== 'working' && exchange.answer && (
                         <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-rule pt-2 font-mono text-[0.6875rem] text-ink-3">
                           {exchange.retrieval && (
@@ -288,7 +357,7 @@ function AskScreen() {
                 className="field-sizing-content max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-ink-3"
               />
               {running ? (
-                <Button onClick={stop} size="sm" className="!h-9">
+                <Button onClick={halt} size="sm" className="!h-9">
                   <Square className="size-3.5 fill-current" aria-hidden /> Stop
                 </Button>
               ) : (
@@ -311,6 +380,19 @@ function AskScreen() {
           )}
         </aside>
       </div>
+
+      {selected && (
+        <History
+          open={history}
+          onClose={() => setHistory(false)}
+          indexId={selected.id}
+          current={saved[selected.id]}
+          onOpen={openSaved}
+          onDeleted={(id) => {
+            if (saved[selected.id] === id) startNew();
+          }}
+        />
+      )}
 
       <Dialog open={drawer} onClose={() => setDrawer(false)} title="Evidence" side>
         <div className="-m-5 h-[calc(100dvh-3.6rem)]">{evidence}</div>

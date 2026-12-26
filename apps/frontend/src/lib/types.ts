@@ -401,3 +401,26 @@ export interface AccountRepositories {
   repositories: Array<{ fullName: string; description: string; isPrivate: boolean; language: string | null }>;
   truncated?: boolean;
 }
+
+export interface ConversationSummary {
+  id: string;
+  indexId: string;
+  repository: string;
+  title: string;
+  createdAt: string;
+}
+
+export interface Conversation {
+  id: string;
+  indexId: string;
+  repository: string;
+  title: string;
+  exchanges: Array<{
+    question: string;
+    answer: string;
+    retrieval?: Retrieval;
+    model?: string;
+    latencyMs?: number;
+    stopped: boolean;
+  }>;
+}

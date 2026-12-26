@@ -13,6 +13,7 @@ import type { GitHubFor } from '../services/githubAccess';
 import { chunkFile } from './chunker';
 import { embedAll, embeddingHash } from './embedding';
 import { filePriority, isIndexable, languageOf } from './files';
+import { redactSecrets } from './secrets';
 
 const DOWNLOAD_CONCURRENCY = 8;
 
@@ -165,6 +166,15 @@ export const runIndex = async (
     if (chunks.length === 0) {
       throw new AppError(422, 'Could not read any source files from this repository.');
     }
+    // Reused pieces too: they may have been stored before a pattern was added.
+    let redacted = 0;
+    for (const chunk of chunks) {
+      const clean = redactSecrets(chunk.content);
+      if (clean === chunk.content) continue;
+      chunk.content = clean;
+      redacted++;
+    }
+    if (redacted) await log(`Removed what looked like credentials from ${redacted} pieces`, 'warn');
     await log(`${chunks.length} pieces of code; ${reused} unchanged files reused`);
 
     await report('embedding', 50);

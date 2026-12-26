@@ -99,8 +99,9 @@ Gaps found by reading the code. Everything else in the prompt already exists.
 - [ ] Blocked: live OAuth sign-in, account repository list and webhook deliveries from GitHub (needs a GitHub App)
 
 ### Phase 5
-- [ ] Saved conversations per repository (history kept by the server)
-- [ ] Keep secrets out of the index; cap model output tokens
+- [x] Saved conversations per repository (history kept by the server)
+- [x] Keep secrets out of the index; cap model output tokens
+- [ ] Note: re-index repositories indexed before this, so that redaction applies to them
 
 ### Phase 6
 - [ ] Cancel a queued or running job; overall time limit per job

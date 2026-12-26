@@ -29,6 +29,9 @@ POST /account/password
 DELETE /account/github
 DELETE /account
 GET /activity
+GET /conversations
+GET /conversations/${ID}
+DELETE /conversations/${ID}
 GET /repositories/available
 GET /repositories/${ID}/pulls
 GET /repositories/${ID}/pulls/1

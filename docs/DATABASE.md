@@ -17,6 +17,7 @@ erDiagram
   User ||--o{ RepoIndex : indexes
   RepoIndex ||--o{ Chunk : "is split into"
   RepoIndex ||--o{ Analysis : "is analysed by"
+  RepoIndex ||--o{ Conversation : "is asked about in"
   RepoIndex ||--o{ JobRun : "is built by"
   User ||--o{ Review : requests
   User ||--o{ Notification : receives
@@ -35,6 +36,7 @@ erDiagram
 | `repoindexes` | The search index of one repository | `status`, `progress`, `commitSha`, `isPrivate` |
 | `chunks` | A piece of a source file | `content`, `embedding`, `hash`, `blob` |
 | `analyses` | A generated document or issue analysis | `kind`, `sources` |
+| `conversations` | Questions and answers about one repository | `exchanges` (at most 50), each with the evidence shown |
 | `reviews` | A pull request or diff review | `findings`, parsed `files` |
 | `jobruns` | One indexing run | `status`, `attempts`, `durationMs`, `log` (last 100 lines) |
 | `notifications` | A message to one user | `readAt` |
@@ -55,7 +57,8 @@ All collections carry `createdAt` and `updatedAt`, except `chunks` and `aiusages
 | repositories, repoindexes | `userId, owner, repo` (unique) | Lists; one per repository per person |
 | chunks | `indexId`; `hash` | Loading a repository; reusing embeddings |
 | analyses, reviews, jobruns, notifications | `userId, createdAt, _id` (newest first) | Paged lists without sorting in memory |
-| analyses, jobruns | `indexId` | Removing a repository |
+| analyses, jobruns, conversations | `indexId` | Removing a repository |
+| conversations | `userId, createdAt, _id` | The paged history |
 | aiusages | `userId, createdAt` | Insights |
 
 `test/database.test.ts` asks MongoDB for the plan of the frequent queries and fails if one scans a whole
@@ -67,7 +70,7 @@ user's task assignments, and failing abandoned jobs when the server starts.
 ## Deletion and retention
 
 - **Deleting an account** removes everything that is the person's. A board other people use passes to one of them.
-- **Deleting an index** removes its chunks, analyses and job history.
+- **Deleting an index** removes its chunks, analyses, conversations and job history.
 - **Automatic expiry:** sessions and email links at their end; job runs and notifications after 30 days;
   AI usage and project history after 90; demo accounts and their boards, tasks, repositories and analyses after 24 hours.
   A demo's job runs, notifications and usage rows age out on the longer schedules.
@@ -95,5 +98,5 @@ backing up the database.
 
 ## Deliberately not modelled
 
-A separate project record (a board is the project), saved chat conversations, task due dates, per-task history and server-side
+A separate project record (a board is the project), task due dates, per-task history and server-side
 preferences (the theme is stored in the browser). None is needed by a current feature.
