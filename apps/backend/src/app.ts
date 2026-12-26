@@ -77,7 +77,7 @@ export const createApp = (deps: Deps) => {
   app.use('/api/v1', api);
 
   app.use((_req, res) => {
-    res.status(404).json({ success: false, message: 'Route not found' });
+    res.status(404).json({ success: false, message: 'Route not found', code: 'not_found' });
   });
   app.use(errorHandler);
 

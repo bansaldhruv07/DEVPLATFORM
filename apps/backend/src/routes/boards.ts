@@ -179,7 +179,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     const { userId } = currentUser(req);
     const board = await requireBoard(objectId(req.params.boardId), userId);
     const [tasks, users] = await Promise.all([
-      Task.find({ boardId: board._id }).sort({ order: 1 }),
+      Task.find({ boardId: board._id }).sort({ order: 1, createdAt: 1 }),
       User.find({ _id: { $in: board.memberIds } }).select('name'),
     ]);
 
