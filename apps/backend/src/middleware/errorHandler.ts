@@ -25,7 +25,7 @@ export const errorHandler = (
   // Anything else is a bug: log the detail, but never send it to the client.
   logger.error('Unhandled error', {
     requestId: res.locals.requestId,
-    url: req.originalUrl,
+    path: req.originalUrl.split('?')[0],
     error: error.message,
     stack: error.stack,
   });

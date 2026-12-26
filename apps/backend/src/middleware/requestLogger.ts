@@ -14,7 +14,7 @@ export const requestLogger = (req: Request, res: Response, next: NextFunction) =
     logger[res.statusCode >= 500 ? 'error' : 'info']('request', {
       requestId,
       method: req.method,
-      url: req.originalUrl,
+      path: req.originalUrl.split('?')[0],
       status: res.statusCode,
       ip: req.ip,
       durationMs: Date.now() - startedAt,
