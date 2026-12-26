@@ -25,6 +25,11 @@ Check: a viewer cannot edit; deleting an account removes its data; migration has
 - [x] Typed review schema (B3)
 - [x] Migration runner with dry run; legacy task left in place unless approved (B4)
 - [x] API reference document
+- [x] Cursor paging, job filter and totals over all records
+- [x] One job per repository under simultaneous requests
+- [x] Private repository access re-checked before answering from an index
+- [x] Indexes verified against query plans; database document
+- [ ] Private repository check against real GitHub (blocked: no OAuth credentials)
 
 ## Phase 3: frontend redesign and functionality
 Check: browser tests in the repository pass; keyboard walkthrough works; no phone overflow.

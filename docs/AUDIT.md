@@ -19,6 +19,10 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | B2 | No account deletion or password change | `routes/auth.ts` | 2 | fixed |
 | B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | fixed |
 | B4 | One legacy task uses string ids and is invisible | database | 2 | migration written and dry-run; not applied, needs approval |
+| B5 | Lists stopped at 20 to 50 records; job totals counted only the newest 50 | list routes | 2 | fixed: cursor paging |
+| B6 | Simultaneous index requests failed or started several jobs | `routes/indexes.ts`, `routes/jobs.ts` | 2 | fixed |
+| B7 | A private repository index stayed readable after access was lost | `routes/indexes.ts`, `analyses.ts`, `assist.ts` | 2 | fixed, tested with fake GitHub |
+| B8 | Some queries had no index; some errors had no code | models, `errorHandler.ts` | 2 | fixed |
 | C1 | No settings page, repository browser or activity feed | frontend | 3, 4, 7 | fixed: settings (phase 3), repository browser (phase 4), activity feed (phase 7) |
 | C2 | No browser tests in the repository | — | 3 | fixed: `npm run e2e` |
 | D1 | No GitHub sign-in or private repositories | — | 4 (needs OAuth credentials) | implemented and tested with a fake GitHub; live use needs OAuth credentials |

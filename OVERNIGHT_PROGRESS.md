@@ -113,3 +113,18 @@ checks (auth, recovery, boards, settings, navigation) with no console errors.
 **Failed:** none. **Not run:** the other browser specs (repositories, intelligence, jobs, dashboard), whose code
 did not change. **Blocked:** real email delivery (no Resend key or domain).
 **Audit:** 5 moderate advisories, unchanged.
+
+## Phase 2 revisited: paging, concurrency, private access, indexes (26 Dec 2026)
+
+Proceeded with Phase 1 formally incomplete (real email delivery is blocked); nothing here depends on it. The
+tests were written first and run against the old code, where 11 of 13 failed.
+
+- Analyses, reviews, jobs and notifications are cursor-paged; job totals cover every run; jobs filter by status
+- Simultaneous index or retry requests start one job (they caused server errors and up to four jobs)
+- Private repository indexes are served only while GitHub access lasts
+- Missing indexes added; every error reply has a code; `docs/DATABASE.md` written
+
+**Passed:** backend lint; 153 backend tests with a real Redis; both builds; frontend lint; 38/38 browser checks
+across all specs, using real GitHub and Gemini, with no console errors.
+**Failed:** none. **Blocked:** the private repository check against real GitHub (no OAuth credentials); real email.
+**Database:** additive only (new indexes, one new field). No data migrated or deleted.

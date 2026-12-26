@@ -6,6 +6,7 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
 - All phases (0 to 8) are done; container builds are not verified. Phase 1 was rechecked afterwards and gained
   password reset and email confirmation; real delivery is blocked on a Resend key and a verified domain.
+- Phase 2 was rechecked: paging, one-job-per-repository, private access checks and indexes. See `docs/DATABASE.md`.
 - The newest commits are local. The pushed branch does not have them until the owner approves a push.
 - The branch is pushed to GitHub with the owner's approval and includes `main` up to `782faa1`. It is not merged
   into `main`. Vercel built a preview from the first push; the preview has not been opened or tested.
@@ -28,7 +29,8 @@ owner's permission. Do not edit `.env` files. Do not stop the owner's dev server
   then run `usr/bin/redis-check-rdb` through a symlink named `redis-server` with `--port 6399`, and
   `TEST_REDIS_URL=redis://127.0.0.1:6399 npm test`. WSL clears `/tmp` when it stops, so unpack and start in one
   session. Stop it with `SHUTDOWN NOSAVE` on that port.
-- The recovery browser check needs `API_LOG` set to the development API's output file.
+- The recovery browser check needs `API_LOG` set to the development API's output file; the paging check needs
+  `E2E_MONGODB_URI` set to the test API's database. Without them they are skipped.
 - About 8 GB of RAM. Watch the node process count after bulk file edits (a past `next dev` runaway).
 
 ## Defaults chosen (change on request)

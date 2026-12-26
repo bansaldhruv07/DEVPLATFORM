@@ -2,7 +2,8 @@
 
 Base path `/api/v1`. Send `Authorization: Bearer <access token>` on everything except sign-in and refresh.
 
-Success: `{ "success": true, "data": ... }`. Failure: `{ "success": false, "message": "...", "code": "..." }`.
+Success: `{ "success": true, "data": ..., "meta": ... }` (`meta` only where noted). Failure:
+`{ "success": false, "message": "...", "code": "..." }`. Database design is in [DATABASE.md](DATABASE.md).
 
 | Status | Meaning |
 | --- | --- |
@@ -13,6 +14,51 @@ Success: `{ "success": true, "data": ... }`. Failure: `{ "success": false, "mess
 | 409 | Already exists |
 | 429 | Rate limit or daily AI quota |
 | 503 | A dependency is unavailable |
+
+Branch on `code`, not on the message: `bad_request`, `invalid_body`, `payload_too_large` (over 300 KB),
+`unauthorized`, `forbidden`, `not_found`, `email_taken`, `duplicate`, `busy`, `rate_limited`, `quota`,
+`limiter_down`, `queue_down`, `internal`, and more specific ones for AI, GitHub and email failures.
+
+## Paged lists
+
+`GET /analyses`, `/reviews`, `/jobs` and `/notifications` return the newest first. `limit` (1 to 100) sets the
+page size, and `meta.nextCursor` is passed back as `cursor` for the next page; `null` means there is no more.
+The cursor names the last record seen, so new records do not shift later pages. Boards, repositories, indexes
+and sessions have small fixed limits and are returned whole.
+
+```http
+GET /api/v1/reviews?limit=2
+Authorization: Bearer <access token>
+
+200 OK
+{
+  "success": true,
+  "data": [
+    { "id": "66f1...", "title": "acme/api #42: Add refresh", "verdict": "comment",
+      "createdAt": "2026-12-26T09:12:00.000Z", "findingCount": 3 },
+    { "id": "66f0...", "title": "Pasted diff", "verdict": "approve",
+      "createdAt": "2026-12-25T17:40:00.000Z", "findingCount": 0 }
+  ],
+  "meta": { "nextCursor": "MTc5ODE5NjQwMDAwMF82NmYw..." }
+}
+```
+
+```http
+POST /api/v1/boards/66e0.../tasks
+Authorization: Bearer <access token>
+Content-Type: application/json
+
+{ "title": "Add a refresh endpoint", "priority": "high" }
+
+201 Created
+{ "success": true, "data": { "_id": "66f2...", "title": "Add a refresh endpoint", "status": "todo", ... } }
+```
+
+A viewer sending that request receives:
+
+```json
+{ "success": false, "message": "You can view this board but not change it", "code": "forbidden" }
+```
 
 ## Sign-in and sessions
 
@@ -105,10 +151,13 @@ Active only when `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `TOKEN_ENCRYPTIO
 Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `error`. Asking also sends
 `retrieval` first, with the sources.
 
+For a private repository, asking, planning and analysing check that you can still read it on GitHub, and answer
+`404` if you cannot.
+
 | Method and path | Body |
 | --- | --- |
 | `GET /indexes`, `GET /indexes/:id`, `DELETE /indexes/:id` | |
-| `POST /indexes` | `url` |
+| `POST /indexes` | `url`. Simultaneous requests start one job |
 | `POST /indexes/:id/ask` (stream) | `question`, `history` (up to 8 turns), optional `focusPath` |
 | `GET /reviews`, `GET /reviews/:id`, `DELETE /reviews/:id` | |
 | `POST /reviews` | `url` of a public pull request, or `diff` |
@@ -119,7 +168,7 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 | `POST /repos/summary` (stream) | `url` |
 | `GET /insights` | |
 | `GET /activity` | The 20 most recent things that happened: repositories, index runs, analyses, reviews, tasks |
-| `GET /analyses`, `GET, DELETE /analyses/:id` | |
+| `GET /analyses`, `GET, DELETE /analyses/:id` | The list is paged |
 | `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
 | `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |
 
@@ -127,11 +176,11 @@ Streaming endpoints respond with Server-Sent Events: `token`, then `done`, or `e
 
 | Method and path | Result |
 | --- | --- |
-| `GET /jobs` | The last 50 indexing runs and totals: succeeded, failed, active, median duration |
+| `GET /jobs` (`?status=`) | Runs (50 a page), each with `latest` if it is the newest for its repository, and totals over all runs |
 | `GET /jobs/:id` | One run with its log |
 | `POST /jobs/:id/retry` | Runs a failed job again. `400` if it did not fail, `409` if the repository is busy |
-| `GET /notifications` | The last 30 notifications and the unread count |
-| `POST /notifications/read` | Marks `id` as read, or all of them without one |
+| `GET /notifications` | Notifications (30 a page) and the unread count |
+| `POST /notifications/read` | Marks `id` as read, or all of them when `id` is left out |
 
 ## Data migrations
 

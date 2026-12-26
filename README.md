@@ -89,6 +89,8 @@ turn `[n]` into links to those sources.
 - **Failure:** model fallback chain with timeouts; keyword search if embeddings fail; partial indexes resume;
   a dead Redis fails fast (and development falls back to memory).
 
+More detail: [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md) and [API](docs/API.md).
+
 ## Run it locally
 
 You need Node 22 or newer and MongoDB. Redis is optional in development.
