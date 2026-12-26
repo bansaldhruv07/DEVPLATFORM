@@ -13,9 +13,10 @@ real-time team board.
 | **Ask codebase** | Retrieval-augmented answers over a repository. Streams as it is written. Each citation opens the exact lines, linked to the indexed commit. A "retrieval trace" shows why each source was chosen. |
 | **PR review** | Takes a pull request link or a diff and returns structured findings ranked by severity, drawn on the diff. Findings that point at a line the diff does not contain are discarded. |
 | **AI planner** | Turns a goal into tasks with acceptance criteria and estimates, grounded in an indexed repository. Only retrieved file paths are kept. |
-| **Jobs and notifications** | Every indexing run with its attempts, duration and log, a retry for failures, and live notifications. |
-| **Overview** | A feed of what happened, job totals, recent analyses and the latest commits of connected repositories. |
-| **Board** | Drag with mouse, touch or keyboard. Live updates, presence, invite links and membership-based access. |
+| **Jobs and notifications** | Every indexing run with its attempts, duration and log, cancel and retry, and live notifications you can turn off by kind. |
+| **Overview** | A feed of what happened, tasks assigned to you, job totals, recent analyses and the latest commits of connected repositories. |
+| **Board** | Drag with mouse, touch or keyboard. Due dates, search, filters and sorting. Live updates, presence, invite links and membership-based access. |
+| **Search** | Projects, tasks, repositories, conversations, analyses and reviews, from the command palette or its own page. |
 | **Repo health** | A transparent score out of 100 from GitHub data, commit activity, languages and an optional AI assessment. |
 | **Explain and debug** | Streamed explanations and fixes for pasted code. |
 | **Insights** | Requests, tokens, median and 95th percentile latency, error rate, and delivery metrics. |
@@ -89,7 +90,8 @@ turn `[n]` into links to those sources.
 - **Failure:** model fallback chain with timeouts; keyword search if embeddings fail; partial indexes resume;
   a dead Redis fails fast (and development falls back to memory).
 
-More detail: [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md) and [API](docs/API.md).
+More detail: [architecture](docs/ARCHITECTURE.md), [database](docs/DATABASE.md), [API](docs/API.md),
+[security](docs/SECURITY.md) and [testing](docs/TESTING.md).
 
 ## Run it locally
 

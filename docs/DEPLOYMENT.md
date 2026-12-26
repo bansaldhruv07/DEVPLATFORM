@@ -24,6 +24,31 @@ store. **This version has not been deployed.** The steps below are prepared but 
 The API will not start in production without Redis, with JWT secrets that are short or equal, or with a
 `CLIENT_URL` that is not a public https address. The queue's eviction policy must be `noeviction`.
 
+## Environment variables
+
+The API checks these when it starts and stops with a message if one is missing or wrong.
+[apps/backend/.env.example](../apps/backend/.env.example) shows the format.
+
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `MONGODB_URI` | yes | Database connection string. `DB_NAME` overrides the database it names |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | yes | Long random strings, 32 characters or more and different in production |
+| `CLIENT_URL` | in production | Web origins allowed to call the API, comma separated |
+| `REDIS_URL` (or `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`) | in production | Cache, rate limits and job queue |
+| `GEMINI_API_KEY` | for AI features | Google AI Studio key |
+| `GITHUB_TOKEN` | no | Raises GitHub's limit from 60 requests an hour. No scopes needed |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `TOKEN_ENCRYPTION_KEY` | no | GitHub sign-in, all three together |
+| `GITHUB_WEBHOOK_SECRET` | no | Webhooks |
+| `RESEND_API_KEY`, `MAIL_FROM` | no | Account email, both together |
+| `NODE_ENV`, `PORT`, `TRUST_PROXY` | no | Set by `render.yaml` or the host |
+| `RUN_WORKER`, `DISABLE_REDIS` | no | Separate worker; in-memory mode for development |
+| `JWT_ACCESS_EXPIRE`, `JWT_REFRESH_EXPIRE`, `SESSION_MAX_DAYS` | no | Token and session lifetimes |
+| `GEMINI_MODELS`, `GEMINI_EMBED_MODEL`, `AI_MAX_OUTPUT_TOKENS` | no | Model choice and answer length |
+| `AI_DAILY_LIMIT`, `AI_DEMO_DAILY_LIMIT`, `AI_DEMO_GLOBAL_LIMIT` | no | AI requests a day |
+| `INDEX_MAX_FILES`, `INDEX_MAX_CHUNKS`, `INDEX_MAX_PER_USER`, `INDEX_TIMEOUT_SECONDS` | no | Indexing limits |
+
+The web app needs `NEXT_PUBLIC_API_URL` at build time. `API_PROXY_URL` can send the sign-in rewrite elsewhere.
+
 ## GitHub sign-in (optional)
 
 Register a GitHub App with read-only **Contents** and **Pull requests** permissions and the callback URL
@@ -81,6 +106,23 @@ and set `RUN_WORKER=false` on the API. Check your host's pricing for background 
      limits are shared by all visitors. Raising `TRUST_PROXY` to cover the extra hop would let someone calling
      the API directly choose their own address, so only do that if the direct route is closed to them.
      Password guessing stays limited either way, because sign-in is also limited per account.
+
+## Backups
+
+Nothing backs the database up for you. Free MongoDB Atlas clusters have no automatic backups, so export on a
+schedule with `mongodump --uri "$MONGODB_URI" --archive=backup.gz --gzip`, keep the file away from the
+repository, and try `mongorestore` into a scratch database now and then. Always take one before a migration.
+Redis holds only the cache, rate limits and queued jobs, and needs no backup.
+
+## Watching it
+
+- Point an uptime check at `/health` (database) and `/ready` (database and Redis).
+- Production logs are one JSON object per line. Every response has an `X-Request-Id` that appears in its log line,
+  and unexpected errors are logged at `error` level with it.
+- No error-tracking service is connected. To add one, report from `middleware/errorHandler.ts` (requests),
+  `services/jobs.ts` (jobs) and the web app's `dashboard/error.tsx`.
+- On `SIGTERM` the API and worker stop taking connections, finish with the queue and database, and exit within
+  10 seconds (30 for a separate worker).
 
 ## Rolling back
 
