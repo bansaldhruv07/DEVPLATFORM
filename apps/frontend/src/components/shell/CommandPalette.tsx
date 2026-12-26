@@ -6,7 +6,7 @@ import { CornerDownLeft, LogOut, MessagesSquare, Search, SquareKanban, SunMoon }
 import { auth, errorMessage } from '@/lib/api';
 import { cx } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
-import type { Board, RepoIndex } from '@/lib/types';
+import { Board, RepoIndex, SEARCH_LABEL, SearchReply } from '@/lib/types';
 import { Dialog } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 import { PAGES } from './nav';
@@ -20,6 +20,13 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
   // Loaded only while the palette is open.
   const { data: boards } = useResource<Board[]>(open ? '/boards' : null);
   const { data: repos } = useResource<RepoIndex[]>(open ? '/indexes' : null);
+  // What has been typed, once typing pauses.
+  const [wanted, setWanted] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setWanted(query.trim()), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+  const { data: found } = useResource<SearchReply>(open && wanted.length >= 2 ? `/search?q=${encodeURIComponent(wanted)}` : null);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -60,8 +67,25 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
       { label: 'Sign out', keywords: 'logout leave', icon: LogOut, run: () => void auth.logout().catch((e) => toast.error(errorMessage(e))) },
     ];
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return all.filter((c) => words.every((w) => `${c.label} ${c.keywords}`.toLowerCase().includes(w)));
-  }, [query, router, boards, repos]);
+    const matching = all.filter((c) => words.every((w) => `${c.label} ${c.keywords}`.toLowerCase().includes(w)));
+    const text = query.trim();
+    if (text.length < 2) return matching;
+
+    // Records from the server, shown once they match what is in the box.
+    const records = (wanted === text ? (found?.groups ?? []) : []).flatMap((group) =>
+      group.items.slice(0, 3).map((item) => ({
+        label: `${SEARCH_LABEL[group.type]}: ${item.title}`,
+        keywords: item.id,
+        icon: Search,
+        run: () => router.push(item.href),
+      }))
+    );
+    return [
+      ...matching,
+      ...records,
+      { label: `Search everything for “${text}”`, keywords: 'search', icon: Search, run: () => router.push(`/dashboard/search?q=${encodeURIComponent(text)}`) },
+    ];
+  }, [query, wanted, found, router, boards, repos]);
 
   const run = (index: number) => {
     const command = commands[index];
@@ -88,14 +112,14 @@ export function CommandPalette({ open, setOpen }: { open: boolean; setOpen: (ope
             }
             if (e.key === 'Enter') run(selected);
           }}
-          placeholder="Search pages and actions"
+          placeholder="Search pages, actions and your work"
           aria-label="Search pages and actions"
           className="h-11 w-full rounded-md border border-rule-strong bg-raised pl-10 pr-3 text-sm outline-none focus:border-cobalt"
         />
       </div>
       <ul role="listbox" aria-label="Results" className="max-h-[45vh] overflow-y-auto">
         {commands.map((command, i) => (
-          <li key={command.label} role="option" aria-selected={i === selected}>
+          <li key={`${command.label} ${command.keywords}`} role="option" aria-selected={i === selected}>
             <button
               onMouseEnter={() => setSelected(i)}
               onClick={() => run(i)}

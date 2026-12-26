@@ -21,6 +21,7 @@ export function TaskEditor({ task, members, onSave, onDelete }: Props) {
     priority: task.priority,
     status: task.status,
     assigneeId: task.assigneeId ?? '',
+    dueDate: task.dueDate ?? '',
   });
   const [confirming, setConfirming] = useState(false);
 
@@ -29,11 +30,11 @@ export function TaskEditor({ task, members, onSave, onDelete }: Props) {
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
-    const next = { ...form, title: form.title.trim(), assigneeId: form.assigneeId || null };
+    const next = { ...form, title: form.title.trim(), assigneeId: form.assigneeId || null, dueDate: form.dueDate || null };
     if (!next.title) return;
     // Send only what changed, so edits made by others to other fields survive.
     const changes = Object.fromEntries(
-      Object.entries(next).filter(([key, value]) => value !== task[key as keyof Task])
+      Object.entries(next).filter(([key, value]) => value !== (task[key as keyof Task] ?? null))
     ) as TaskChanges;
     onSave(changes);
   };
@@ -66,16 +67,21 @@ export function TaskEditor({ task, members, onSave, onDelete }: Props) {
           )}
         </Field>
       </div>
-      <Field label="Assignee">
-        {(p) => (
-          <select {...p} value={form.assigneeId} onChange={set('assigneeId')} className={`${inputClass} h-10`}>
-            <option value="">Nobody</option>
-            {members.map((m) => (
-              <option key={m.userId} value={m.userId}>{m.name}</option>
-            ))}
-          </select>
-        )}
-      </Field>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Assignee">
+          {(p) => (
+            <select {...p} value={form.assigneeId} onChange={set('assigneeId')} className={`${inputClass} h-10`}>
+              <option value="">Nobody</option>
+              {members.map((m) => (
+                <option key={m.userId} value={m.userId}>{m.name}</option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="Due date">
+          {(p) => <input {...p} type="date" value={form.dueDate} onChange={set('dueDate')} className={`${inputClass} h-10`} />}
+        </Field>
+      </div>
 
       {task.files.length > 0 && (
         <div>

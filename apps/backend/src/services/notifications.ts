@@ -1,5 +1,6 @@
 import logger from '../config/logger';
 import { Notification } from '../models/Notification';
+import { User } from '../models/User';
 import type { Realtime } from '../realtime/events';
 
 export const NOTIFICATION_CATEGORIES = ['jobs', 'projects', 'tasks', 'analyses', 'repositories'] as const;
@@ -24,10 +25,14 @@ export const publicNotification = (n: InstanceType<typeof Notification>) => ({
   createdAt: n.get('createdAt'),
 });
 
-/** Save a notification and push it to the person if they are online. Never throws. */
+/**
+ * Save a notification and push it to the person if they are online, unless they have
+ * turned that kind off. Never throws.
+ */
 export const notify = async (userId: string, message: Message, realtime: Realtime) => {
   try {
     const { category, ...fields } = message;
+    if (await User.exists({ _id: userId, mutedNotifications: category })) return;
     const saved = await Notification.create({ userId, ...fields });
     realtime.toUser(userId, 'notification', publicNotification(saved));
   } catch (error) {

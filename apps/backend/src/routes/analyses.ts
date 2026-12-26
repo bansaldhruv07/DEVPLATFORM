@@ -3,16 +3,19 @@ import { z } from 'zod';
 import { documentSystem, issueSystem } from '../ai/prompts';
 import type { Deps } from '../deps';
 import { badRequest, notFound } from '../lib/errors';
+import { watchForLeaving } from '../lib/http';
 import { streamEvents } from '../lib/sse';
 import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { Analysis } from '../models/Analysis';
+import { RepoIndex } from '../models/RepoIndex';
 import { User } from '../models/User';
 import { formatSources, Hit, SearchDocument } from '../rag/retriever';
 import { parseIssueUrl } from '../services/github';
 import { assertStillReadable } from '../services/indexAccess';
+import { notify } from '../services/notifications';
 import { loadIndex, searchIndex } from './indexes';
 
 /** What each document is about, and the searches that find the code for it. */
@@ -58,7 +61,7 @@ export const issueSchema = z.object({
 const asSource = ({ path, startLine, endLine }: SearchDocument) => ({ path, startLine, endLine });
 
 export const analysisRoutes = (deps: Deps) => {
-  const { tokens, cache, ai, github, githubFor, retrievers } = deps;
+  const { tokens, cache, ai, github, githubFor, retrievers, realtime } = deps;
   const router = Router();
   router.use(authenticate(tokens));
 
@@ -119,7 +122,12 @@ export const analysisRoutes = (deps: Deps) => {
   };
 
   router.get('/:id', async (req, res) => {
-    const analysis = await load(objectId(req.params.id), currentUser(req).userId);
+    const { userId } = currentUser(req);
+    const analysis = await load(objectId(req.params.id), userId);
+    // It quotes the code, so the right to read the repository is checked again.
+    const index = await RepoIndex.findOne({ _id: analysis.indexId, userId });
+    if (!index) throw notFound('Analysis not found');
+    await assertStillReadable(deps, index, userId);
     res.json({ success: true, data: view(analysis) });
   });
 
@@ -181,6 +189,7 @@ export const analysisRoutes = (deps: Deps) => {
 
   router.post('/issues/:indexId', generate, async (req, res) => {
     const user = currentUser(req);
+    const left = watchForLeaving(res);
     const index = await loadIndex(objectId(req.params.indexId), user.userId);
     const input = parse(issueRequest, req.body);
     await assertStillReadable(deps, index, user.userId);
@@ -226,6 +235,19 @@ export const analysisRoutes = (deps: Deps) => {
       sources: hits.map((hit) => asSource(hit.document)),
       model,
     });
+    if (left()) {
+      await notify(
+        user.userId,
+        {
+          category: 'analyses',
+          tone: 'good',
+          title: 'Your issue analysis is ready',
+          body: saved.title,
+          link: `/dashboard/analyses?open=${saved.id}`,
+        },
+        realtime
+      );
+    }
     res.status(201).json({ success: true, data: view(saved) });
   });
 

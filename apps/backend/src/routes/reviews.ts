@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { reviewSystem } from '../ai/prompts';
 import type { Deps } from '../deps';
 import { badRequest, notFound } from '../lib/errors';
+import { watchForLeaving } from '../lib/http';
 import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
@@ -18,6 +19,7 @@ import {
   verdictFor,
 } from '../review/reviewer';
 import { parsePullUrl } from '../services/github';
+import { notify } from '../services/notifications';
 
 const createSchema = z
   .object({
@@ -33,7 +35,7 @@ const publicReview = (review: InstanceType<typeof Review>) => {
   return { id: String(_id), ...rest };
 };
 
-export const reviewRoutes = ({ tokens, cache, ai, github }: Deps) => {
+export const reviewRoutes = ({ tokens, cache, ai, github, realtime }: Deps) => {
   const router = Router();
   router.use(authenticate(tokens));
 
@@ -71,6 +73,8 @@ export const reviewRoutes = ({ tokens, cache, ai, github }: Deps) => {
     rateLimit(cache, { name: 'review', limit: 8, windowSeconds: 60 }),
     async (req, res) => {
       const user = currentUser(req);
+      // The review carries on if the person leaves the page, so tell them when it is ready.
+      const left = watchForLeaving(res);
       const change = await loadChange(parse(createSchema, req.body));
       const { included, skipped } = selectFiles(change.files);
 
@@ -111,6 +115,19 @@ export const reviewRoutes = ({ tokens, cache, ai, github }: Deps) => {
         expiresAt: owner?.expiresAt,
       });
 
+      if (left()) {
+        await notify(
+          user.userId,
+          {
+            category: 'analyses',
+            tone: 'good',
+            title: 'Your review is ready',
+            body: review.title,
+            link: `/dashboard/review?open=${review.id}`,
+          },
+          realtime
+        );
+      }
       res.status(201).json({ success: true, data: publicReview(review) });
     }
   );

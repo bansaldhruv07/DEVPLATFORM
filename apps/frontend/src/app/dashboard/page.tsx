@@ -8,7 +8,7 @@ import { useResource } from '@/lib/hooks';
 import { Insights, RepoIndex } from '@/lib/types';
 import { Stat, Ticker } from '@/components/charts/Figures';
 import { ActivityFeed } from '@/components/dashboard/ActivityFeed';
-import { JobSummary, LatestCommits, RecentAnalyses } from '@/components/dashboard/SidePanels';
+import { AssignedToYou, JobSummary, LatestCommits, RecentAnalyses } from '@/components/dashboard/SidePanels';
 import { Badge, ErrorNote, PageHeader, Skeleton, buttonClass } from '@/components/ui';
 import { useAuth } from '@/store/auth';
 
@@ -123,6 +123,7 @@ export default function OverviewPage() {
       <div className="mt-4 grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
         <ActivityFeed className="lg:col-span-2" />
         <div className="space-y-4">
+          <AssignedToYou />
           <RecentAnalyses />
           <LatestCommits />
         </div>

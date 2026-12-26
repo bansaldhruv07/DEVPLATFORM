@@ -18,6 +18,8 @@ const taskSchema = new Schema(
     order: { type: Number, required: true },
     assigneeId: { type: Types.ObjectId, ref: 'User', default: null },
     origin: { type: String, enum: TASK_ORIGINS, default: 'manual' },
+    /** A calendar day, as YYYY-MM-DD: it means the same day in every time zone. */
+    dueDate: { type: String, default: null },
     estimateHours: { type: Number, min: 0, max: 999 },
     files: [{ type: String, maxlength: 300 }],
     createdBy: { type: Types.ObjectId, ref: 'User', required: true },

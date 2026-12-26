@@ -13,7 +13,7 @@ interface Contents {
 }
 
 export type TaskChanges = Partial<
-  Pick<Task, 'title' | 'description' | 'priority' | 'status' | 'order' | 'assigneeId'>
+  Pick<Task, 'title' | 'description' | 'priority' | 'status' | 'order' | 'assigneeId' | 'dueDate'>
 >;
 
 const merge = (tasks: Task[], next: Task) =>

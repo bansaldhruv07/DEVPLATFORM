@@ -20,6 +20,7 @@ interface Profile {
   emailVerified: boolean;
   githubLogin: string | null;
   createdAt: string;
+  mutedNotifications: string[];
 }
 
 interface SessionRow {
@@ -128,6 +129,53 @@ function Appearance() {
         { value: 'dark', label: <><Moon className="size-3.5" aria-hidden /> Dark</> },
       ]}
     />
+  );
+}
+
+const NOTIFICATIONS = [
+  { category: 'jobs', label: 'Indexing finished or failed' },
+  { category: 'analyses', label: 'A review or issue analysis finished after you left the page' },
+  { category: 'tasks', label: 'Someone assigned you a task' },
+  { category: 'projects', label: 'Someone joined your project' },
+  { category: 'repositories', label: 'A connected repository changed on GitHub' },
+];
+
+function NotificationChoices({ initial }: { initial: string[] }) {
+  const [muted, setMuted] = useState(initial);
+  const [busy, setBusy] = useState(false);
+
+  const toggle = async (category: string) => {
+    const before = muted;
+    const next = before.includes(category) ? before.filter((c) => c !== category) : [...before, category];
+    setMuted(next);
+    setBusy(true);
+    try {
+      await api.put('/account/notifications', { muted: next });
+    } catch (error) {
+      setMuted(before);
+      toast.error(errorMessage(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <ul className="divide-y divide-rule rounded-md border border-rule bg-surface">
+      {NOTIFICATIONS.map(({ category, label }) => (
+        <li key={category}>
+          <label className="flex cursor-pointer items-center gap-3 px-3.5 py-3 text-sm">
+            <input
+              type="checkbox"
+              checked={!muted.includes(category)}
+              disabled={busy}
+              onChange={() => toggle(category)}
+              className="size-4 accent-cobalt"
+            />
+            {label}
+          </label>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -316,6 +364,10 @@ export default function SettingsPage() {
         {profile.loading && <Skeleton className="h-40" />}
         {profile.data && <ProfileForm profile={profile.data} />}
         {profile.data && emailEnabled && !user.isDemo && <EmailStatus verified={profile.data.emailVerified} />}
+      </Section>
+      <Section title="Notifications" description="What appears under the bell.">
+        {profile.loading && <Skeleton className="h-40" />}
+        {profile.data && <NotificationChoices initial={profile.data.mutedNotifications} />}
       </Section>
       <Section title="Appearance" description="Saved in this browser.">
         <Appearance />

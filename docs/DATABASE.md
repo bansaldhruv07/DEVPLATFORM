@@ -26,12 +26,12 @@ erDiagram
 
 | Collection | What one record is | Notable fields |
 | --- | --- | --- |
-| `users` | An account | `password` (bcrypt, never returned by default), `tokenVersion`, `emailVerified`, encrypted `github` tokens |
+| `users` | An account | `password` (bcrypt, never returned by default), `tokenVersion`, `emailVerified`, encrypted `github` tokens, `mutedNotifications` |
 | `sessions` | A signed-in device | Hashes of the current and previous refresh token |
 | `emailtokens` | A pending reset or confirmation link | Hash of the token, `purpose` |
 | `boards` | A project and its task board | `description`, linked `repositories`, `ownerId`, `memberIds`, `viewerIds`, invite |
 | `activityevents` | Something that happened to a project and cannot be read back later | `type`, `actorId`, `subject` |
-| `tasks` | A card | `status`, `priority`, `order`, `assigneeId`, `completedAt` |
+| `tasks` | A card | `status`, `priority`, `order`, `assigneeId`, `dueDate` (a calendar day as text), `completedAt` |
 | `repositories` | A connected GitHub repository | Details from the last sync |
 | `repoindexes` | The search index of one repository | `status`, `progress`, `commitSha`, `isPrivate`, `generation`, `writing` |
 | `chunks` | A piece of a source file | `content`, `embedding`, `hash`, `blob` |
@@ -101,5 +101,8 @@ backing up the database.
 
 ## Deliberately not modelled
 
-A separate project record (a board is the project), task due dates, per-task history and server-side
-preferences (the theme is stored in the browser). None is needed by a current feature.
+A separate project record (a board is the project), per-task history and a server-side theme preference (it is
+stored in the browser). None is needed by a current feature.
+
+Search matches names with a case-insensitive pattern, after narrowing to the person's own records. That reads
+every one of their records, which is fine at the current limits and would need a text or search index beyond them.

@@ -137,6 +137,8 @@ export interface Task {
   priority: Priority;
   order: number;
   assigneeId: string | null;
+  /** YYYY-MM-DD */
+  dueDate?: string | null;
   origin: Origin;
   estimateHours?: number;
   files: string[];
@@ -423,4 +425,41 @@ export interface Conversation {
     latencyMs?: number;
     stopped: boolean;
   }>;
+}
+
+export const SEARCH_LABEL = {
+  projects: 'Projects',
+  tasks: 'Tasks',
+  repositories: 'Repositories',
+  conversations: 'Conversations',
+  analyses: 'Analyses',
+  reviews: 'Reviews',
+};
+export type SearchType = keyof typeof SEARCH_LABEL;
+
+export interface SearchItem {
+  id: string;
+  title: string;
+  detail: string;
+  href: string;
+}
+
+export interface SearchGroup {
+  type: SearchType;
+  items: SearchItem[];
+  more: boolean;
+}
+
+export interface SearchReply {
+  groups: SearchGroup[];
+}
+
+export interface MyTask {
+  id: string;
+  title: string;
+  status: Status;
+  priority: Priority;
+  dueDate: string | null;
+  boardId: string;
+  boardName: string;
 }

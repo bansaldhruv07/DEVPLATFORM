@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { get } from '@/lib/api';
-import { duration, timeAgo } from '@/lib/format';
+import { dueLabel, isOverdue } from '@/lib/due';
+import { cx, duration, timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
-import type { AnalysisSummary, CommitInfo, ConnectedRepository, JobList } from '@/lib/types';
+import { AnalysisSummary, CommitInfo, ConnectedRepository, JobList, MyTask, STATUS_LABEL } from '@/lib/types';
 import { Skeleton } from '@/components/ui';
 
 const more = 'text-xs font-semibold text-cobalt underline underline-offset-2';
@@ -19,6 +20,35 @@ function Panel({ title, href, children }: { title: string; href: string; childre
       </div>
       {children}
     </section>
+  );
+}
+
+export function AssignedToYou() {
+  const { data, error, loading } = useResource<MyTask[]>('/tasks/mine');
+
+  return (
+    <Panel title="Assigned to you" href="/dashboard/kanban">
+      {error && <p className="mt-2 text-sm text-bad">{error}</p>}
+      {loading && <Skeleton className="mt-3 h-16" />}
+      {data?.length === 0 && <p className="mt-3 text-sm text-ink-2">No unfinished tasks are assigned to you.</p>}
+      <ul className="mt-2">
+        {data?.map((task) => (
+          <li key={task.id} className="border-b border-rule last:border-0">
+            <Link href={`/dashboard/kanban?board=${task.boardId}&task=${task.id}`} className="block py-2.5 hover:bg-sunken">
+              <span className="block truncate text-sm font-medium">{task.title}</span>
+              <span className="block truncate font-mono text-[0.6875rem] text-ink-3">
+                {task.boardName} · {STATUS_LABEL[task.status]}
+                {task.dueDate && (
+                  <span className={cx(isOverdue(task.dueDate) && 'font-semibold text-bad')}>
+                    {' '}· {isOverdue(task.dueDate) ? 'overdue since' : 'due'} {dueLabel(task.dueDate)}
+                  </span>
+                )}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </Panel>
   );
 }
 

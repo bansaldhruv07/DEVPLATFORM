@@ -20,6 +20,7 @@ import { jobRoutes, notificationRoutes } from './routes/jobs';
 import { repoRoutes } from './routes/repos';
 import { repositoryRoutes } from './routes/repositories';
 import { reviewRoutes } from './routes/reviews';
+import { searchRoutes } from './routes/search';
 import { webhookRoutes } from './routes/webhooks';
 
 export const createApp = (deps: Deps) => {
@@ -69,6 +70,7 @@ export const createApp = (deps: Deps) => {
   api.use('/analyses', analysisRoutes(deps));
   api.use('/conversations', conversationRoutes(deps));
   api.use('/jobs', jobRoutes(deps));
+  api.use('/search', searchRoutes(deps));
   api.use('/notifications', notificationRoutes(deps));
   api.use('/indexes', indexRoutes(deps));
   api.use('/reviews', reviewRoutes(deps));

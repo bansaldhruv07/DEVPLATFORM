@@ -11,6 +11,7 @@ import { EmailToken } from '../models/EmailToken';
 import { Session } from '../models/Session';
 import { User, UserDoc } from '../models/User';
 import { deleteAccount } from '../services/account';
+import { NOTIFICATION_CATEGORIES } from '../services/notifications';
 
 const nameSchema = z.strictObject({
   name: z.string().trim().min(2, 'Name must be at least 2 characters').max(50),
@@ -19,6 +20,9 @@ const passwordSchema = z.strictObject({
   // Not needed by an account that does not have a password yet.
   currentPassword: z.string().max(200).default(''),
   newPassword,
+});
+const preferences = z.strictObject({
+  muted: z.array(z.enum(NOTIFICATION_CATEGORIES)).max(NOTIFICATION_CATEGORIES.length),
 });
 const deleteSchema = z.strictObject({ password: z.string().max(200).optional() });
 
@@ -30,6 +34,7 @@ const profile = (user: UserDoc) => ({
   hasPassword: user.hasPassword,
   emailVerified: user.emailVerified,
   githubLogin: user.github?.login ?? null,
+  mutedNotifications: user.mutedNotifications,
   createdAt: user.get('createdAt'),
 });
 
@@ -58,6 +63,14 @@ export const accountRoutes = ({ env, tokens, cache, realtime }: Deps) => {
   router.patch('/', async (req, res) => {
     const user = await load(currentUser(req).userId);
     user.name = parse(nameSchema, req.body).name;
+    await user.save();
+    res.json({ success: true, data: profile(user) });
+  });
+
+  router.put('/notifications', async (req, res) => {
+    const { muted } = parse(preferences, req.body);
+    const user = await load(currentUser(req).userId);
+    user.set({ mutedNotifications: [...new Set(muted)] });
     await user.save();
     res.json({ success: true, data: profile(user) });
   });

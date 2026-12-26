@@ -33,6 +33,7 @@ const taskFields = {
   status: z.enum(TASK_STATUSES),
   estimateHours: z.number().min(0).max(999),
   files: z.array(z.string().max(300)).max(20),
+  dueDate: z.iso.date('Use a date such as 2026-03-31'),
 };
 
 const newTask = z.strictObject({
@@ -42,6 +43,7 @@ const newTask = z.strictObject({
   status: taskFields.status.optional(),
   estimateHours: taskFields.estimateHours.optional(),
   files: taskFields.files.optional(),
+  dueDate: taskFields.dueDate.optional(),
 });
 
 const bulkSchema = z.strictObject({
@@ -57,6 +59,7 @@ const patchSchema = z
     status: taskFields.status,
     order: z.number().finite(),
     assigneeId: z.string().regex(/^[a-f0-9]{24}$/i).nullable(),
+    dueDate: taskFields.dueDate.nullable(),
   })
   .partial();
 
@@ -379,6 +382,33 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     return { task, board };
   };
 
+  /** Unfinished work assigned to the caller, the most urgent first. */
+  router.get('/tasks/mine', async (req, res) => {
+    const { userId } = currentUser(req);
+    const boards = await Board.find({ memberIds: userId }).select('name');
+    const names = new Map(boards.map((b) => [b.id as string, b.name]));
+    const open = { boardId: { $in: boards.map((b) => b._id) }, assigneeId: userId, status: { $in: TASK_STATUSES.filter((s) => s !== 'done') } };
+
+    const dated = await Task.find({ ...open, dueDate: { $ne: null } }).sort({ dueDate: 1, createdAt: 1 }).limit(8);
+    const undated =
+      dated.length < 8
+        ? await Task.find({ ...open, dueDate: null }).sort({ createdAt: -1 }).limit(8 - dated.length)
+        : [];
+
+    res.json({
+      success: true,
+      data: [...dated, ...undated].map((task) => ({
+        id: task.id as string,
+        title: task.title,
+        status: task.status,
+        priority: task.priority,
+        dueDate: task.dueDate,
+        boardId: String(task.boardId),
+        boardName: names.get(String(task.boardId)) ?? '',
+      })),
+    });
+  });
+
   router.patch('/tasks/:taskId', async (req, res) => {
     const { userId } = currentUser(req);
     const { task, board } = await requireTask(objectId(req.params.taskId), userId);
@@ -395,8 +425,26 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     }
 
     const moved = status !== task.status;
+    const previousAssignee = task.assigneeId ? String(task.assigneeId) : null;
     task.set(changes);
     await task.save();
+
+    // Tell someone who has just been given a task, unless they took it themselves.
+    const { assigneeId } = changes;
+    if (assigneeId && assigneeId !== previousAssignee && assigneeId !== userId) {
+      const actor = await User.findById(userId).select('name');
+      await notify(
+        assigneeId,
+        {
+          category: 'tasks',
+          tone: 'info',
+          title: `${actor?.name ?? 'Someone'} assigned you a task`,
+          body: task.title,
+          link: `/dashboard/kanban?board=${board.id}&task=${task.id}`,
+        },
+        realtime
+      );
+    }
     // Finishing a task is already in the feed, from the task itself.
     if (moved && status !== 'done') await recordEvent(board, userId, 'task_moved', `${task.title}|${status}`);
 

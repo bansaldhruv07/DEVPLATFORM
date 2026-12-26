@@ -21,6 +21,8 @@ const userSchema = new Schema(
       refreshToken: { type: String, select: false },
       expiresAt: { type: Date },
     },
+    /** Kinds of notification the person has turned off. */
+    mutedNotifications: [{ type: String }],
     /** Only set on demo accounts. MongoDB's TTL monitor deletes them after this time. */
     expiresAt: { type: Date },
   },

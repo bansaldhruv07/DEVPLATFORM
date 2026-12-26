@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
-import { Clock, FileCode2, GitPullRequest, Sparkle } from 'lucide-react';
+import { CalendarDays, Clock, FileCode2, GitPullRequest, Sparkle } from 'lucide-react';
+import { dueLabel, isOverdue } from '@/lib/due';
 import { cx, initials } from '@/lib/format';
 import type { Member, Task } from '@/lib/types';
 
@@ -21,6 +22,7 @@ export const TaskCard = forwardRef<HTMLDivElement, Props>(function TaskCard(
   ref
 ) {
   const priority = PRIORITY[task.priority];
+  const late = task.status !== 'done' && isOverdue(task.dueDate);
 
   return (
     <div
@@ -43,8 +45,15 @@ export const TaskCard = forwardRef<HTMLDivElement, Props>(function TaskCard(
       )}
       <p className={cx('text-sm font-medium leading-snug', task.status === 'done' && 'text-ink-2')}>{task.title}</p>
 
-      {(task.origin !== 'manual' || task.estimateHours || task.files.length > 0 || assignee) && (
+      {(task.origin !== 'manual' || task.estimateHours || task.files.length > 0 || task.dueDate || assignee) && (
+
         <div className="mt-2.5 flex items-center gap-2.5 font-mono text-[0.625rem] text-ink-3">
+          {task.dueDate && (
+            <span className={cx('inline-flex items-center gap-1', late && 'font-semibold text-bad')}>
+              <CalendarDays className="size-3" aria-hidden />
+              <span className="sr-only">{late ? 'Overdue, was due' : 'Due'}</span> {dueLabel(task.dueDate)}
+            </span>
+          )}
           {task.origin === 'planner' && (
             <span className="inline-flex items-center gap-1 text-cobalt" title="Proposed by the AI planner">
               <Sparkle className="size-3" aria-hidden /> plan

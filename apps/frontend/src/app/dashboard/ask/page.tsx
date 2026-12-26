@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { ArrowUp, FileCode2, FileSearch, History as HistoryIcon, MessagesSquare, Plus, RotateCw, Square, X } from 'lucide-react';
@@ -136,7 +136,6 @@ function AskScreen() {
   };
 
   const openSaved = async (conversationId: string) => {
-    setHistory(false);
     try {
       const conversation = await get<Conversation>(`/conversations/${conversationId}`);
       reset();
@@ -157,6 +156,16 @@ function AskScreen() {
       toast.error(errorMessage(cause));
     }
   };
+
+  // A link from search names the conversation to open.
+  const linked = query.get('conversation');
+  const openLinked = useEffectEvent((id: string) => void openSaved(id));
+  useEffect(() => {
+    if (!linked) return;
+    // After this render, as a click would.
+    const timer = setTimeout(() => openLinked(linked));
+    return () => clearTimeout(timer);
+  }, [linked]);
 
   const cite = (exchange: number, source: number) => {
     setFocus({ exchange, source });
@@ -387,7 +396,10 @@ function AskScreen() {
           onClose={() => setHistory(false)}
           indexId={selected.id}
           current={saved[selected.id]}
-          onOpen={openSaved}
+          onOpen={(id) => {
+            setHistory(false);
+            void openSaved(id);
+          }}
           onDeleted={(id) => {
             if (saved[selected.id] === id) startNew();
           }}

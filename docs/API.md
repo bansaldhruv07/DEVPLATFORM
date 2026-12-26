@@ -99,6 +99,7 @@ not required to use the app.
 | --- | --- | --- |
 | `GET /account` | | Profile |
 | `PATCH /account` | `name` | |
+| `PUT /account/notifications` | `muted`: any of `jobs`, `analyses`, `tasks`, `projects`, `repositories` | Turns those kinds of notification off |
 | `POST /account/password` | `currentPassword`, `newPassword` | Ends other sessions |
 | `DELETE /account` | `password` (not for demo accounts) | Removes your data; shared boards pass to a member |
 
@@ -121,10 +122,21 @@ reads; **editor** also changes tasks and linked repositories; **owner** also man
 | `DELETE /boards/:id/invite` | owner | |
 | `PATCH /boards/:id/members/:userId` | owner | `role` |
 | `DELETE /boards/:id/members/:userId` | owner, or yourself | |
-| `POST /boards/:id/tasks` | editor | `title`, optional `description`, `priority`, `status`, `estimateHours`, `files` |
+| `POST /boards/:id/tasks` | editor | `title`, optional `description`, `priority`, `status`, `estimateHours`, `files`, `dueDate` (`YYYY-MM-DD`) |
 | `POST /boards/:id/tasks/bulk` | editor | `tasks` (1 to 20), `origin` |
-| `PATCH /tasks/:id` | editor | `title`, `description`, `priority`, `status`, `order`, `assigneeId` |
+| `PATCH /tasks/:id` | editor | `title`, `description`, `priority`, `status`, `order`, `assigneeId`, `dueDate` (`null` clears it). Someone newly assigned by another person is notified |
+| `GET /tasks/mine` | member | Up to 8 unfinished tasks assigned to you: due dates first, soonest first |
 | `DELETE /tasks/:id` | editor | |
+
+## Search
+
+| Method and path | Result |
+| --- | --- |
+| `GET /search?q=` | Up to 5 matches of each kind: projects, tasks, repositories, conversations, analyses and reviews. `more` says a kind has others |
+| `GET /search?q=&type=&cursor=` | One kind, 20 a page |
+
+`q` is 2 to 100 characters, matched literally and ignoring case against names, titles, descriptions and the
+questions asked. Only your own records and the projects you belong to are searched. 120 requests a minute.
 
 ## Connected repositories
 
@@ -185,7 +197,7 @@ For a private repository, asking, planning and analysing check that you can stil
 | `POST /repos/summary` (stream) | `url` |
 | `GET /insights` | |
 | `GET /activity` (`?boardId=`) | The 20 most recent things that happened, for you or for one project |
-| `GET /analyses`, `GET, DELETE /analyses/:id` | The list is paged |
+| `GET /analyses`, `GET, DELETE /analyses/:id` | The list is paged. Reading one from a private repository checks that you can still read it on GitHub |
 | `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
 | `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |
 

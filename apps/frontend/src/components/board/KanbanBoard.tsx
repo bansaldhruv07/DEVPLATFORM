@@ -44,6 +44,9 @@ interface Props {
   onDragChange: (taskId: string | null) => void;
   /** Viewers can open cards but not move or add them. */
   readOnly?: boolean;
+  /** Cards are filtered or sorted, so their places are not the board's and cannot be dragged. */
+  locked?: boolean;
+  compare?: (a: Task, b: Task) => number;
 }
 
 function SortableCard({ task, assignee, movedBy, onOpen, readOnly }: { task: Task; assignee?: Member; movedBy?: string; onOpen: () => void; readOnly?: boolean }) {
@@ -125,7 +128,7 @@ function Column({ status, children, count, footer }: { status: Status; count: nu
   );
 }
 
-export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate, onDragChange, readOnly }: Props) {
+export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate, onDragChange, readOnly, locked, compare }: Props) {
   /** While dragging, a local copy shows where the card would land. */
   const [draft, setDraft] = useState<Task[] | null>(null);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -205,14 +208,14 @@ export function KanbanBoard({ tasks, members, moving, onOpen, onUpdate, onCreate
     >
       <div className="flex gap-4 overflow-x-auto pb-4">
         {STATUSES.map((status) => {
-          const cards = column(shown, status);
+          const cards = compare ? column(shown, status).sort(compare) : column(shown, status);
           return (
             <Column key={status} status={status} count={cards.length} footer={readOnly ? null : <QuickAdd status={status} onCreate={(title) => onCreate(title, status)} />}>
               <SortableContext items={cards.map((t) => t._id)} strategy={verticalListSortingStrategy}>
                 {cards.length > 0 && (
                   <ul className="space-y-2">
                     {cards.map((task) => (
-                      <SortableCard key={task._id} task={task} assignee={memberOf(task)} movedBy={moving[task._id]} onOpen={() => onOpen(task._id)} readOnly={readOnly} />
+                      <SortableCard key={task._id} task={task} assignee={memberOf(task)} movedBy={moving[task._id]} onOpen={() => onOpen(task._id)} readOnly={readOnly || locked} />
                     ))}
                   </ul>
                 )}

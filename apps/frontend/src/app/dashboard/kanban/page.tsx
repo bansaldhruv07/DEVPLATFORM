@@ -8,6 +8,7 @@ import { errorMessage, post } from '@/lib/api';
 import { cx, initials } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
 import type { Board } from '@/lib/types';
+import { BoardFilters, filterTasks, isArranged, NO_FILTERS, sorter } from '@/components/board/BoardFilters';
 import { BoardPicker } from '@/components/board/BoardPicker';
 import { KanbanBoard } from '@/components/board/KanbanBoard';
 import { ShareDialog } from '@/components/board/ShareDialog';
@@ -30,7 +31,9 @@ export default function BoardPage() {
 }
 
 function BoardScreen() {
-  const requested = useSearchParams().get('board');
+  const query = useSearchParams();
+  const requested = query.get('board');
+  const linkedTask = query.get('task');
   const me = useAuth((s) => s.user)!;
   const boards = useResource<Board[]>('/boards');
   const [chosen, setChosen] = useState<string | null>(requested);
@@ -41,7 +44,14 @@ function BoardScreen() {
     if (requested) setChosen(requested);
   }
   const [sharing, setSharing] = useState(false);
-  const [openTask, setOpenTask] = useState<string | null>(null);
+  const [openTask, setOpenTask] = useState<string | null>(linkedTask);
+  // A link to a task, from a notification or a search, may arrive while the board is open.
+  const [seenTask, setSeenTask] = useState(linkedTask);
+  if (linkedTask !== seenTask) {
+    setSeenTask(linkedTask);
+    if (linkedTask) setOpenTask(linkedTask);
+  }
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
   const joined = useRef(false);
@@ -151,9 +161,21 @@ function BoardScreen() {
         </div>
       )}
 
+      {board.contents && board.contents.tasks.length > 0 && (
+        <BoardFilters
+          value={filters}
+          onChange={setFilters}
+          members={board.contents.members}
+          shown={filterTasks(board.contents.tasks, filters).length}
+          total={board.contents.tasks.length}
+        />
+      )}
+
       {board.contents ? (
         <KanbanBoard
-          tasks={board.contents.tasks}
+          tasks={filterTasks(board.contents.tasks, filters)}
+          locked={isArranged(filters)}
+          compare={sorter[filters.sort]}
           members={board.contents.members}
           moving={board.moving}
           onOpen={setOpenTask}

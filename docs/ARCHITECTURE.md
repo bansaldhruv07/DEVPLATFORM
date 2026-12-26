@@ -33,6 +33,7 @@ flowchart LR
 | `ai/` | Provider interface, Gemini provider, quotas and usage, prompts |
 | `review/` | Diff parser and finding validation |
 | `queue/`, `realtime/` | Background jobs and Socket.IO |
+| `routes/search.ts` | Search by name across everything the caller can reach |
 | `models/` | Mongoose schemas |
 
 Routes receive their services through `deps.ts`, so tests replace GitHub, the model and Redis with fakes.
