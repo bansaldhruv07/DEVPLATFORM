@@ -1,6 +1,6 @@
 import { Schema, model, Types } from 'mongoose';
 
-export const JOB_STATUSES = ['queued', 'running', 'retrying', 'succeeded', 'failed'] as const;
+export const JOB_STATUSES = ['queued', 'running', 'retrying', 'succeeded', 'failed', 'cancelled'] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
 const RETENTION_SECONDS = 30 * 24 * 60 * 60;

@@ -310,7 +310,7 @@ export interface Analysis extends AnalysisSummary {
 }
 
 // ── Background jobs and notifications ──────────────────────────────────────
-export type JobStatus = 'queued' | 'running' | 'retrying' | 'succeeded' | 'failed';
+export type JobStatus = 'queued' | 'running' | 'retrying' | 'succeeded' | 'failed' | 'cancelled';
 
 export interface JobRun {
   /** In a list: this is the newest run of its repository. */

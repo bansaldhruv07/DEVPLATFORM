@@ -19,6 +19,6 @@ export const claimIndex = (
         ...(staleAfterMs ? [{ updatedAt: { $lt: new Date(Date.now() - staleAfterMs) } }] : []),
       ],
     },
-    { $set: { ...changes, status: 'queued', progress: 0 }, $unset: { error: 1 } },
+    { $set: { ...changes, status: 'queued', progress: 0, writing: false }, $unset: { error: 1 } },
     { returnDocument: 'after' }
   );

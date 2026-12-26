@@ -59,5 +59,23 @@ export default async function jobs({ newUser, step, shot }) {
     await page.getByRole('button', { name: 'Notifications', exact: true }).waitFor();
   });
 
+  await step('a waiting job can be cancelled', page, async () => {
+    // Jobs run one at a time here, so the second waits behind the first.
+    await indexRepository('expressjs/cors');
+    await page.getByRole('button', { name: 'expressjs/cors' }).waitFor();
+    await indexRepository('pallets/itsdangerous');
+    await goTo(page, 'Jobs');
+    const row = history.getByRole('listitem').filter({ hasText: 'pallets/itsdangerous' }).first();
+    await row.getByRole('button', { name: 'Cancel' }).click();
+    await row.getByText('cancelled', { exact: true }).waitFor();
+    await row.getByRole('button', { name: 'Run again' }).waitFor();
+    await row.getByRole('button', { name: /pallets\/itsdangerous/ }).click();
+    await row.getByText('Cancelled by you').waitFor();
+    await shot(page, 'jobs-cancelled');
+    await page.getByRole('group', { name: 'Show' }).getByRole('button', { name: 'Cancelled' }).click();
+    await history.getByRole('listitem').filter({ hasText: 'expressjs/cors' }).waitFor({ state: 'detached' });
+    await history.getByRole('listitem').filter({ hasText: 'pallets/itsdangerous' }).waitFor();
+  });
+
   await user.context.close();
 }

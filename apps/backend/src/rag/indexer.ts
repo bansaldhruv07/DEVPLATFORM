@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import type { HydratedDocument } from 'mongoose';
+import mongoose, { HydratedDocument } from 'mongoose';
 import type { AiGateway } from '../ai/usage';
 import type { Env } from '../config/env';
 import logger from '../config/logger';
@@ -52,6 +52,9 @@ export class IndexError extends Error {
 export const isRetryable = (error: unknown): boolean =>
   !(error instanceof AppError) || error.status >= 500;
 
+/** The run was cancelled, or its repository removed, while it was going. */
+export class IndexCancelled extends Error {}
+
 const IN_PROGRESS: IndexStatus[] = ['queued', 'fetching', 'embedding'];
 
 /** Mark jobs that stopped reporting as failed, so they do not look busy for ever. */
@@ -62,7 +65,7 @@ export const failStaleIndexes = (olderThanMs: number) =>
   );
 
 export const publicIndex = (index: HydratedDocument<any>) => {
-  const { _id, userId, expiresAt, __v, ...rest } = index.toObject();
+  const { _id, userId, expiresAt, __v, generation, writing, ...rest } = index.toObject();
   return { id: String(_id), ...rest };
 };
 
@@ -81,6 +84,19 @@ export const runIndex = async (
   if (!index) return; // Deleted while waiting in the queue.
 
   const userId = String(index.userId);
+  const generation = index.generation;
+  // Every save below also requires this, so a cancelled run cannot undo the cancellation.
+  index.$where = { generation };
+  const deadline = Date.now() + env.INDEX_TIMEOUT_SECONDS * 1000;
+
+  /** Stop between steps if the run has been cancelled or has taken too long. */
+  const checkpoint = async () => {
+    if (!(await RepoIndex.exists({ _id: indexId, generation }))) throw new IndexCancelled();
+    if (Date.now() > deadline) {
+      const minutes = Math.ceil(env.INDEX_TIMEOUT_SECONDS / 60);
+      throw new AppError(422, `Indexing took longer than ${minutes} minutes and was stopped.`);
+    }
+  };
 
   const report = async (status: IndexStatus, progress: number) => {
     index.status = status;
@@ -160,6 +176,7 @@ export const runIndex = async (
         );
       });
 
+      await checkpoint();
       await report('fetching', 5 + (45 * Math.min(i + batch.length, selected.length)) / selected.length);
     }
 
@@ -199,6 +216,7 @@ export const runIndex = async (
         await log(`Waiting ${Math.round(ms / 1000)}s for the AI rate limit`, 'warn');
         await report('embedding', index.progress);
         await wait(ms);
+        await checkpoint();
         index.waiting = false;
       },
       onProgress: (done) => report('embedding', 50 + (45 * done) / missing.length),
@@ -220,6 +238,11 @@ export const runIndex = async (
         ok: !failure,
       });
     }
+
+    await checkpoint();
+    // From here the old chunks are replaced, so cancelling is refused.
+    const claimed = await RepoIndex.updateOne({ _id: indexId, generation }, { writing: true });
+    if (!claimed.matchedCount) throw new IndexCancelled();
 
     const embeddedCount = hashes.filter((hash) => known.has(hash)).length;
     const { expiresAt } = index;
@@ -247,8 +270,13 @@ export const runIndex = async (
       skippedFiles: tree.filter((e) => e.type === 'blob').length - used,
     });
     await report('ready', 100);
+    await RepoIndex.updateOne({ _id: indexId, generation }, { writing: false });
     logger.info('Repository indexed', { indexId, files: used, chunks: chunks.length, embeddedCount });
   } catch (error) {
+    if (error instanceof IndexCancelled || error instanceof mongoose.Error.DocumentNotFoundError) {
+      throw new IndexCancelled();
+    }
+    await RepoIndex.updateOne({ _id: indexId, generation }, { writing: false }).catch(() => {});
     const retryable = isRetryable(error);
     const willRetry = retryable && attempt.number < attempt.max;
     const message = error instanceof AppError ? error.message : 'Indexing failed. Please try again.';

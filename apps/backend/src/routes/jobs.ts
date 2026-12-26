@@ -7,13 +7,15 @@ import { NEWEST_FIRST, olderThan, pageFields, toPage } from '../lib/pagination';
 import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
-import { JOB_STATUSES, JobRun } from '../models/JobRun';
+import { JOB_STATUSES, JobRun, JobStatus } from '../models/JobRun';
 import { Notification } from '../models/Notification';
 import { MAX_ATTEMPTS } from '../queue/indexQueue';
 import { BUSY_STATUSES, claimIndex } from '../services/indexClaim';
 import { createJobRun, publicJob } from '../services/jobs';
 import { publicNotification } from '../services/notifications';
 import { percentile } from '../services/stats';
+import { RepoIndex } from '../models/RepoIndex';
+import { publicIndex } from '../rag/indexer';
 import { loadIndex } from './indexes';
 
 const listQuery = z.object({ ...pageFields(50), status: z.enum(JOB_STATUSES).optional() });
@@ -39,6 +41,7 @@ const jobStats = async (userId: string) => {
     succeeded: of('succeeded'),
     failed: of('failed'),
     active: of('queued', 'running', 'retrying'),
+    cancelled: of('cancelled'),
     medianMs: percentile(recent.map((j) => j.durationMs!), 50),
   };
 };
@@ -53,7 +56,9 @@ const latestRuns = async (userId: string, indexIds: Types.ObjectId[]) => {
   return new Set(newest.map((n) => String(n.jobId)));
 };
 
-export const jobRoutes = ({ tokens, cache, ai, queue }: Deps) => {
+const UNFINISHED: JobStatus[] = ['queued', 'running', 'retrying'];
+
+export const jobRoutes = ({ tokens, cache, ai, queue, realtime }: Deps) => {
   const router = Router();
   router.use(authenticate(tokens));
 
@@ -87,13 +92,55 @@ export const jobRoutes = ({ tokens, cache, ai, queue }: Deps) => {
     res.json({ success: true, data: publicJob(job, true) });
   });
 
+  router.post('/:jobId/cancel', async (req, res) => {
+    const { userId } = currentUser(req);
+    const job = await load(objectId(req.params.jobId), userId);
+    if (!UNFINISHED.includes(job.status)) throw badRequest('That job has already finished');
+
+    const index = await loadIndex(String(job.indexId), userId);
+    // A repository indexed before stays usable with what it already has.
+    const usable = index.chunkCount > 0 && Boolean(index.commitSha);
+    const stopped = await RepoIndex.findOneAndUpdate(
+      { _id: index._id, writing: { $ne: true }, status: { $in: BUSY_STATUSES } },
+      {
+        $inc: { generation: 1 },
+        $set: usable
+          ? { status: 'ready', progress: 100, waiting: false }
+          : { status: 'failed', progress: 0, waiting: false, error: 'Indexing was cancelled.' },
+        ...(usable ? { $unset: { error: 1 } } : {}),
+      },
+      { returnDocument: 'after' }
+    );
+    if (!stopped && BUSY_STATUSES.includes(index.status)) {
+      throw new AppError(409, 'It is saving its results and can no longer be cancelled', 'too_late');
+    }
+
+    const finishedAt = new Date();
+    await JobRun.updateOne(
+      { _id: job._id, status: { $in: UNFINISHED } },
+      {
+        status: 'cancelled',
+        finishedAt,
+        durationMs: finishedAt.getTime() - (job.startedAt ?? finishedAt).getTime(),
+        $unset: { error: 1 },
+        $push: { log: { at: finishedAt, level: 'warn', message: 'Cancelled by you' } },
+      }
+    );
+    const cancelled = publicJob(await load(job.id, userId));
+    realtime.toUser(userId, 'job:update', cancelled);
+    if (stopped) realtime.toUser(userId, 'index:progress', publicIndex(stopped));
+    res.json({ success: true, data: cancelled });
+  });
+
   router.post(
     '/:jobId/retry',
     rateLimit(cache, { name: 'job-retry', limit: 10, windowSeconds: 600 }),
     async (req, res) => {
       const user = currentUser(req);
       const job = await load(objectId(req.params.jobId), user.userId);
-      if (job.status !== 'failed') throw badRequest('Only a failed job can be run again');
+      if (job.status !== 'failed' && job.status !== 'cancelled') {
+        throw badRequest('Only a failed or cancelled job can be run again');
+      }
 
       const found = await loadIndex(String(job.indexId), user.userId);
       const busy = new AppError(409, 'This repository is already being indexed', 'busy');

@@ -29,6 +29,10 @@ const repoIndexSchema = new Schema(
     waiting: { type: Boolean, default: false },
     skippedFiles: { type: Number, default: 0 },
     error: { type: String },
+    /** Raised to cancel a run: whatever started before it can no longer save anything. */
+    generation: { type: Number, default: 0 },
+    /** Set while a run replaces the stored chunks, when it must not be cancelled. */
+    writing: { type: Boolean, default: false },
     expiresAt: { type: Date },
   },
   { timestamps: true }

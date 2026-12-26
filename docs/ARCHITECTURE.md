@@ -47,7 +47,7 @@ Routes receive their services through `deps.ts`, so tests replace GitHub, the mo
 | Reviews | `GET, POST /reviews`; `GET, DELETE /reviews/:id` |
 | AI tools | `POST /code/explain`, `/code/debug` (SSE); `POST /planner` |
 | Repository health | `POST /repos/health`; `POST /repos/summary` (SSE) |
-| Jobs and notifications | `GET /jobs`, `/jobs/:id`; `POST /jobs/:id/retry`; `GET /notifications`; `POST /notifications/read` |
+| Jobs and notifications | `GET /jobs`, `/jobs/:id`; `POST /jobs/:id/retry`, `/jobs/:id/cancel`; `GET /notifications`; `POST /notifications/read` |
 | Insights | `GET /insights` |
 
 Also under `/auth`: `GET /sessions`, `DELETE /sessions/:id` and `POST /logout-all`.
@@ -83,6 +83,10 @@ within the rate limit → store → push progress by socket.
 **Background work:** the API records a job and queues it. Whichever process runs the worker logs each attempt
 to that record. A separate worker publishes its live events to Redis, and the API, which holds the sockets,
 delivers them. Without Redis, jobs run inside the API.
+
+An indexing job can be cancelled, and fails if it runs longer than `INDEX_TIMEOUT_SECONDS`. Both are checked
+between steps, not by killing the worker. Document generation, reviews and answers are not queued: the person is
+waiting for them, so they are ordinary requests (most of them streamed) with their own AI timeout.
 
 **Analyses:** documents gather the manifest and the results of several searches; issue analysis retrieves
 twelve parts and drops any file the model names that was not among them.

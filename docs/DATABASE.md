@@ -33,7 +33,7 @@ erDiagram
 | `activityevents` | Something that happened to a project and cannot be read back later | `type`, `actorId`, `subject` |
 | `tasks` | A card | `status`, `priority`, `order`, `assigneeId`, `completedAt` |
 | `repositories` | A connected GitHub repository | Details from the last sync |
-| `repoindexes` | The search index of one repository | `status`, `progress`, `commitSha`, `isPrivate` |
+| `repoindexes` | The search index of one repository | `status`, `progress`, `commitSha`, `isPrivate`, `generation`, `writing` |
 | `chunks` | A piece of a source file | `content`, `embedding`, `hash`, `blob` |
 | `analyses` | A generated document or issue analysis | `kind`, `sources` |
 | `conversations` | Questions and answers about one repository | `exchanges` (at most 50), each with the evidence shown |
@@ -81,6 +81,9 @@ No multi-document transactions are used, so a standalone MongoDB is enough.
 
 - Unique indexes settle races to create the same thing.
 - Starting an indexing job claims the index in one conditional update, so simultaneous requests start one job.
+- Cancelling raises the index's `generation`. A worker saves only under the generation it started with, so a
+  cancelled run cannot overwrite a newer one. `writing` marks the moment chunks are being replaced, when
+  cancelling is refused.
 - Multi-step deletions remove the parent last and can be run again if interrupted.
 - Limits such as tasks per board are checked before writing and can be exceeded slightly by simultaneous
   requests. Two cards added at once may share a position; creation time then orders them.

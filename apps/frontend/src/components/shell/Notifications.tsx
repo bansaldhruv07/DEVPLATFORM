@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
@@ -21,9 +21,14 @@ const DOT = { good: 'bg-good', bad: 'bg-bad', info: 'bg-cobalt' };
 /** The bell in the header: saved notifications, updated live. */
 export function Notifications() {
   const { data, error, reload, setData } = useResource<Inbox>('/notifications');
-  const { socket } = useSocket();
+  const { socket, connected } = useSocket();
   const [open, setOpen] = useState(false);
   const unread = data?.unread ?? 0;
+
+  // Anything sent while the connection was down is picked up when it returns.
+  useEffect(() => {
+    if (connected) reload();
+  }, [connected, reload]);
 
   useSocketEvent<AppNotification>(socket, 'notification', (item) => {
     reload();

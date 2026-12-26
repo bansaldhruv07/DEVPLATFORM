@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ChevronDown, Cog, RotateCcw } from 'lucide-react';
+import { ChevronDown, Cog, RotateCcw, Square } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
 import { cx, duration, timeAgo } from '@/lib/format';
 import { usePaged, useResource } from '@/lib/hooks';
@@ -19,6 +19,7 @@ const TONE: Record<JobStatus, Tone> = {
   retrying: 'warn',
   succeeded: 'good',
   failed: 'bad',
+  cancelled: 'neutral',
 };
 
 const isActive = (job: JobRun) => ['queued', 'running', 'retrying'].includes(job.status);
@@ -51,7 +52,7 @@ function Log({ job }: { job: JobRun }) {
   );
 }
 
-function Row({ job, onRetry, retrying }: { job: JobRun; onRetry?: () => void; retrying: boolean }) {
+function Row({ job, onRetry, onCancel, busy }: { job: JobRun; onRetry?: () => void; onCancel: () => void; busy: boolean }) {
   const [open, setOpen] = useState(false);
   const panel = `job-${job.id}-log`;
 
@@ -86,9 +87,14 @@ function Row({ job, onRetry, retrying }: { job: JobRun; onRetry?: () => void; re
             <dd className="tabular-nums">{duration(job.durationMs)}</dd>
           </div>
         </dl>
-        {job.status === 'failed' && onRetry && (
-          <Button size="sm" busy={retrying} onClick={onRetry}>
+        {(job.status === 'failed' || job.status === 'cancelled') && onRetry && (
+          <Button size="sm" busy={busy} onClick={onRetry}>
             <RotateCcw className="size-3.5" aria-hidden /> Run again
+          </Button>
+        )}
+        {isActive(job) && (
+          <Button size="sm" variant="ghost" busy={busy} onClick={onCancel}>
+            <Square className="size-3 fill-current" aria-hidden /> Cancel
           </Button>
         )}
       </div>
@@ -117,7 +123,7 @@ function Row({ job, onRetry, retrying }: { job: JobRun; onRetry?: () => void; re
   );
 }
 
-type Filter = 'all' | 'failed' | 'succeeded';
+type Filter = 'all' | 'failed' | 'succeeded' | 'cancelled';
 const jobsOf = (page: JobList) => page.jobs;
 
 export default function JobsPage() {
@@ -127,7 +133,7 @@ export default function JobsPage() {
     jobsOf
   );
   const { socket, connected } = useSocket();
-  const [retrying, setRetrying] = useState('');
+  const [acting, setActing] = useState('');
 
   const changed = useCallback(
     (next: JobRun) => {
@@ -148,17 +154,23 @@ export default function JobsPage() {
     return () => clearInterval(timer);
   }, [busy, connected, reload]);
 
-  const retry = async (id: string) => {
-    setRetrying(id);
+  const act = async (id: string, action: 'retry' | 'cancel') => {
+    setActing(id);
     try {
-      await post<JobRun>(`/jobs/${id}/retry`);
+      await post<JobRun>(`/jobs/${id}/${action}`);
       reload();
     } catch (cause) {
       toast.error(errorMessage(cause));
+      reload();
     } finally {
-      setRetrying('');
+      setActing('');
     }
   };
+
+  // Anything that happened while the live connection was down is fetched when it returns.
+  useEffect(() => {
+    if (connected) reload();
+  }, [connected, reload]);
 
   const stats = data?.stats;
 
@@ -198,6 +210,7 @@ export default function JobsPage() {
               { value: 'all', label: 'All' },
               { value: 'failed', label: 'Failed' },
               { value: 'succeeded', label: 'Succeeded' },
+              { value: 'cancelled', label: 'Cancelled' },
             ]}
           />
 
@@ -210,9 +223,10 @@ export default function JobsPage() {
                   <Row
                     key={job.id}
                     job={job}
-                    retrying={retrying === job.id}
+                    busy={acting === job.id}
+                    onCancel={() => act(job.id, 'cancel')}
                     // Only the newest run of a repository can be run again.
-                    onRetry={job.latest ? () => retry(job.id) : undefined}
+                    onRetry={job.latest ? () => act(job.id, 'retry') : undefined}
                   />
                 ))}
               </ul>

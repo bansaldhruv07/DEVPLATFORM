@@ -1,8 +1,8 @@
-import type { HydratedDocument, Types } from 'mongoose';
+import mongoose, { HydratedDocument, Types } from 'mongoose';
 import logger from '../config/logger';
 import { JobRun, JobStatus } from '../models/JobRun';
 import { RepoIndex } from '../models/RepoIndex';
-import { Attempt, IndexError, IndexerDeps, runIndex } from '../rag/indexer';
+import { Attempt, IndexCancelled, IndexError, IndexerDeps, runIndex } from '../rag/indexer';
 import { notify } from './notifications';
 
 const LOG_LIMIT = 100;
@@ -33,7 +33,15 @@ export const runTrackedIndex = async (
   deps: IndexerDeps
 ): Promise<void> => {
   const job = jobId ? await JobRun.findById(jobId) : null;
-  if (!job) return runIndex(indexId, deps, attempt);
+  if (!job) {
+    return runIndex(indexId, deps, attempt).catch((error) => {
+      if (!(error instanceof IndexCancelled)) throw error;
+    });
+  }
+  // Cancelled while it waited in the queue.
+  if (job.status === 'cancelled') return;
+  // A save after the person cancelled must not bring the job back.
+  job.$where = { status: { $ne: 'cancelled' } };
   const userId = String(job.userId);
 
   const log = async (message: string, level: 'info' | 'warn' | 'error' = 'info') => {
@@ -56,15 +64,20 @@ export const runTrackedIndex = async (
         ? { finishedAt: new Date(), durationMs: Date.now() - (job.startedAt ?? new Date()).getTime() }
         : {}),
     });
-    await job.save();
+    try {
+      await job.save();
+    } catch (error) {
+      if (error instanceof mongoose.Error.DocumentNotFoundError) throw new IndexCancelled();
+      throw error;
+    }
     deps.realtime.toUser(userId, 'job:update', publicJob(job));
   };
 
-  job.startedAt ??= new Date();
-  await update('running', { attempts: attempt.number, error: undefined });
-  await log(`Attempt ${attempt.number} of ${attempt.max} started`);
-
   try {
+    job.startedAt ??= new Date();
+    await update('running', { attempts: attempt.number, error: undefined });
+    await log(`Attempt ${attempt.number} of ${attempt.max} started`);
+
     await runIndex(indexId, { ...deps, log }, attempt);
     const index = await RepoIndex.findById(indexId);
     if (!index) {
@@ -88,6 +101,14 @@ export const runTrackedIndex = async (
       deps.realtime
     );
   } catch (error) {
+    if (error instanceof IndexCancelled) {
+      // Either the person cancelled, which the job already says, or the repository went away.
+      await JobRun.updateOne(
+        { _id: job._id, status: { $ne: 'cancelled' } },
+        { status: 'failed', error: 'The repository was removed', finishedAt: new Date() }
+      );
+      return;
+    }
     const message = (error as Error).message;
     const retrying = !(error instanceof IndexError && !error.retryable) && attempt.number < attempt.max;
     await log(retrying ? `${message} Trying again.` : message, retrying ? 'warn' : 'error');

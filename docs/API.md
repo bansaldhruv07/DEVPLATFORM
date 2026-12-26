@@ -195,9 +195,15 @@ For a private repository, asking, planning and analysing check that you can stil
 | --- | --- |
 | `GET /jobs` (`?status=`) | Runs (50 a page), each with `latest` if it is the newest for its repository, and totals over all runs |
 | `GET /jobs/:id` | One run with its log |
-| `POST /jobs/:id/retry` | Runs a failed job again. `400` if it did not fail, `409` if the repository is busy |
+| `POST /jobs/:id/retry` | Runs a failed or cancelled job again. `400` for any other status, `409` if the repository is busy |
+| `POST /jobs/:id/cancel` | Stops an unfinished job. `400` if it has finished, `409` with code `too_late` while its results are being saved |
 | `GET /notifications` | Notifications (30 a page) and the unread count |
 | `POST /notifications/read` | Marks `id` as read, or all of them when `id` is left out |
+
+A job is `queued`, `running`, `retrying`, `succeeded`, `failed` or `cancelled`. A running job notices that it was
+cancelled at its next checkpoint (between download batches, after a rate-limit wait and before saving), so it
+may keep working for a few seconds after the call returns. It does not write anything after that. A repository
+that was indexed before keeps its previous index.
 
 ## Data migrations
 

@@ -57,6 +57,8 @@ const schema = z.object({
   /** Shared ceiling for all demo accounts, so a public demo cannot drain the API key. */
   AI_DEMO_GLOBAL_LIMIT: count(400),
 
+  /** A run still going after this long is failed rather than left to run on. */
+  INDEX_TIMEOUT_SECONDS: count(600),
   INDEX_MAX_FILES: count(150),
   INDEX_MAX_CHUNKS: count(400),
   INDEX_MAX_PER_USER: count(8),
