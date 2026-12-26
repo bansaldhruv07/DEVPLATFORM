@@ -9,6 +9,8 @@ const repoIndexSchema = new Schema(
     owner: { type: String, required: true },
     repo: { type: String, required: true },
     branch: { type: String },
+    /** Private code is only served while the owner can still read it on GitHub. */
+    isPrivate: { type: Boolean, default: false },
     /** The exact commit that was indexed, so that citations link to unchanging lines. */
     commitSha: { type: String },
     description: { type: String, default: '' },

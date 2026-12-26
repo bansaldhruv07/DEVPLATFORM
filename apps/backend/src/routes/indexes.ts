@@ -15,6 +15,8 @@ import { publicIndex } from '../rag/indexer';
 import { chooseStrategy, formatSources, Hit } from '../rag/retriever';
 import { parseRepoUrl } from '../services/github';
 import { createJobRun } from '../services/jobs';
+import { assertStillReadable } from '../services/indexAccess';
+import { BUSY_STATUSES, claimIndex } from '../services/indexClaim';
 import { MAX_ATTEMPTS } from '../queue/indexQueue';
 import { JobRun } from '../models/JobRun';
 
@@ -119,16 +121,20 @@ export const indexRoutes = (deps: Deps) => {
       const info = await client.getRepo(input.owner, input.repo);
       const [owner, repo] = info.full_name.split('/');
 
-      let index = await RepoIndex.findOne({ userId: user.userId, owner, repo });
+      const key = { userId: user.userId, owner, repo };
+      let index = await RepoIndex.findOne(key);
       const busy =
         index &&
-        ['queued', 'fetching', 'embedding'].includes(index.status) &&
+        BUSY_STATUSES.includes(index.status) &&
         Date.now() - index.updatedAt.getTime() < STALE_JOB_MS;
 
-      if (index && busy) {
-        res.status(202).json({ success: true, data: publicIndex(index) });
-        return;
-      }
+      /** Someone else's request got there first: report what is already under way. */
+      const alreadyRunning = async () => {
+        const current = await RepoIndex.findOne(key);
+        res.status(202).json({ success: true, data: publicIndex(current!) });
+      };
+
+      if (index && busy) return alreadyRunning();
 
       if (!index && (await RepoIndex.countDocuments({ userId: user.userId })) >= env.INDEX_MAX_PER_USER) {
         throw badRequest(`You can index up to ${env.INDEX_MAX_PER_USER} repositories. Remove one first.`);
@@ -136,12 +142,20 @@ export const indexRoutes = (deps: Deps) => {
 
       await ai.consumeQuota(user);
 
-      if (!index) {
+      const isPrivate = info.private;
+      if (index) {
+        index = await claimIndex(index._id, { staleAfterMs: STALE_JOB_MS, isPrivate });
+        if (!index) return alreadyRunning();
+      } else {
         const owningUser = await User.findById(user.userId).select('expiresAt');
-        index = new RepoIndex({ userId: user.userId, owner, repo, expiresAt: owningUser?.expiresAt });
+        try {
+          index = await RepoIndex.create({ ...key, isPrivate, expiresAt: owningUser?.expiresAt });
+        } catch (error) {
+          // The unique index allows one of several simultaneous requests to create it.
+          if ((error as { code?: number }).code === 11000) return alreadyRunning();
+          throw error;
+        }
       }
-      index.set({ status: 'queued', progress: 0, error: undefined });
-      await index.save();
 
       const job = await createJobRun(index, MAX_ATTEMPTS);
       try {
@@ -180,6 +194,7 @@ export const indexRoutes = (deps: Deps) => {
       const index = await loadIndex(objectId(req.params.indexId), user.userId);
       const { question, history, focusPath } = parse(askSchema, req.body);
       if (index.status !== 'ready') throw badRequest('This repository is still being indexed');
+      await assertStillReadable(deps, index, user.userId);
       await ai.consumeQuota(user);
 
       await streamEvents(req, res, async ({ send, signal }) => {

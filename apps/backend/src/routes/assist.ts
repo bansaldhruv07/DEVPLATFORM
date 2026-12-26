@@ -8,6 +8,7 @@ import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { TASK_PRIORITIES } from '../models/Task';
 import { formatSources } from '../rag/retriever';
+import { assertStillReadable } from '../services/indexAccess';
 import { loadIndex, searchIndex } from './indexes';
 
 const language = z.string().trim().max(30).default('code');
@@ -85,6 +86,7 @@ export const assistRoutes = (deps: Deps) => {
     const user = currentUser(req);
     const input = parse(planRequest, req.body);
     const index = input.indexId ? await loadIndex(objectId(input.indexId), user.userId) : null;
+    if (index) await assertStillReadable(deps, index, user.userId);
 
     await ai.consumeQuota(user);
     const found = index ? await searchIndex(deps, index, input.goal, { limit: 12 }) : null;
