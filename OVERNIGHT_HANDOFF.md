@@ -7,15 +7,18 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 - All phases (0 to 8) are done; container builds are not verified. Phase 1 was rechecked afterwards and gained
   password reset and email confirmation; real delivery is blocked on a Resend key and a verified domain.
 - Phase 2 was rechecked: paging, one-job-per-repository, private access checks and indexes. See `docs/DATABASE.md`.
+- A second pass against the Phase 3 to 8 master prompt followed (26 Dec 2026): see `FINAL_DELIVERY_REPORT.md`.
 - The newest commits are local. The pushed branch does not have them until the owner approves a push.
 - The branch is pushed to GitHub with the owner's approval and includes `main` up to `782faa1`. It is not merged
   into `main`. Vercel built a preview from the first push; the preview has not been opened or tested.
 - Merging to `main` is likely to deploy: Vercel deploys production from `main`, and Railway services are also
   connected to the repository. `docs/DEPLOYMENT.md` assumes Render and Vercel, so confirm where the backend
   actually runs, and its variables, first.
-- Next action: the owner's decisions, listed under "Deferred" in `OVERNIGHT_TODO.md`.
-- Browser checks: API on 5055 (`RUN_WORKER=false`), `node dist/worker.js` with the same variables, web on 3055,
-  then `WEB=http://localhost:3055 npm run e2e`.
+- Next action: the owner's decisions, under "Needs the owner" and "Deferred" in `OVERNIGHT_TODO.md`.
+- Browser checks: API on 5055 (built, `DISABLE_REDIS=true`, its own `MONGODB_URI` and `DB_NAME`, because `.env`
+  sets `DB_NAME`), web built with `NEXT_PUBLIC_API_URL=http://localhost:5055` and served on 3055, then
+  `WEB=http://localhost:3055 npm run e2e`. Rebuild the web app with the default address afterwards. See
+  `docs/TESTING.md`; without a working `GITHUB_TOKEN` a full run can exhaust GitHub's hourly limit.
 
 ## Rules in force
 No pushes, deployments, purchases, destructive Git commands or database changes to real data without the

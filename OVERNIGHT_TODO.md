@@ -104,12 +104,25 @@ Gaps found by reading the code. Everything else in the prompt already exists.
 - [ ] Note: re-index repositories indexed before this, so that redaction applies to them
 
 ### Phase 6
-- [ ] Cancel a queued or running job; overall time limit per job
+- [x] Cancel a queued or running job; overall time limit per job
 
 ### Phase 7
-- [ ] Task due dates; search, filter and sort on the board
-- [ ] Search across projects, tasks, repositories, conversations, analyses and reviews
-- [ ] Notification preferences; assignment notifications; project change history
+- [x] Task due dates; search, filter and sort on the board; tasks assigned to you
+- [x] Search across projects, tasks, repositories, conversations, analyses and reviews
+- [x] Notification preferences; assignment and "ready" notifications
 
 ### Phase 8
-- [ ] Full-journey browser check, security and performance review, SECURITY.md, TESTING.md, final report
+- [x] Full-journey browser check, security and performance review, SECURITY.md, TESTING.md
+- [ ] Final report and the last browser checks that need GitHub
+
+### Needs the owner (approval or credentials)
+- [ ] Push the local commits on `overnight/phase-work`; merge to `main` (likely deploys)
+- [ ] A working `GITHUB_TOKEN` in `apps/backend/.env` (the current one is rejected by GitHub)
+- [ ] A GitHub App, to test sign-in, private repositories, the account list and webhooks for real
+- [ ] A Resend key and verified domain, for real email
+- [ ] Confirm where the API is hosted before any release
+
+### Future, not started
+- BullMQ 6 (clears the three production advisories); compress large API responses (a 500-task board is 278 KB)
+- A `script-src` content security policy; two-step sign-in; a text index if search outgrows its limits
+- Project templates were deliberately not built
