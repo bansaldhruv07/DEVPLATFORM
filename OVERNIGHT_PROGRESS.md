@@ -90,3 +90,10 @@
   the test count showed it; the committed file was restored unchanged and the new test has its own file
 - **Not verified:** container builds and the Compose worker (Docker was not running), the CI run, a real
   deployment, the proxy hop count, GitHub sign-in, browsers other than Edge, screen readers
+
+## After Phase 8 (26 Dec 2026)
+
+- Pushed `overnight/phase-work` with the owner's approval; `main` unchanged. Vercel built a preview successfully
+  (not opened or tested)
+- GitHub's `main` had one commit not seen locally (`782faa1`, adds `render.yaml`). Merged it into the branch and
+  kept the branch's `render.yaml`. No file other than these notes changed, so tests were not re-run

@@ -64,7 +64,10 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
 - [ ] 2 moderate advisories in `nodemon`'s `minimatch` (development only)
 - [ ] Run `docker compose up --build` once Docker is running
-- [ ] Review the branch, then merge to `main` and push (may trigger a deployment)
+- [ ] Confirm where the backend is hosted (Railway services are connected to the repository) and check its
+  variables against `docs/DEPLOYMENT.md`, which assumes Render
+- [ ] Open the Vercel preview and check which backend it calls
+- [ ] Review the branch, then merge to `main` (likely to deploy)
 - [ ] Edit local `apps/backend/.env`: `NODE_ENV=development`, `CLIENT_URL=http://localhost:3000`, new `REDIS_URL` or none
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)
 - [ ] Apply the data migration to the real database: `npm run migrate -w apps/backend -- --apply` (1 task)

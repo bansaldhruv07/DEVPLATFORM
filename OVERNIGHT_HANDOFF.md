@@ -4,7 +4,12 @@ Read this, `OVERNIGHT_PROGRESS.md`, `OVERNIGHT_TODO.md` and `git status` before 
 
 ## State
 - Branch `overnight/phase-work`. Backup branch `backup/rebuild-2026-12-26` (`ae653c3`). Never rewrite either.
-- All phases (0 to 8) are done and committed locally. Nothing has been pushed or deployed.
+- All phases (0 to 8) are done; container builds are not verified.
+- The branch is pushed to GitHub with the owner's approval and includes `main` up to `782faa1`. It is not merged
+  into `main`. Vercel built a preview from the first push; the preview has not been opened or tested.
+- Merging to `main` is likely to deploy: Vercel deploys production from `main`, and Railway services are also
+  connected to the repository. `docs/DEPLOYMENT.md` assumes Render and Vercel, so confirm where the backend
+  actually runs, and its variables, first.
 - Next action: the owner's decisions, listed under "Deferred" in `OVERNIGHT_TODO.md`.
 - Browser checks: API on 5055 (`RUN_WORKER=false`), `node dist/worker.js` with the same variables, web on 3055,
   then `WEB=http://localhost:3055 npm run e2e`.
