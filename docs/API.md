@@ -102,17 +102,20 @@ not required to use the app.
 | `POST /account/password` | `currentPassword`, `newPassword` | Ends other sessions |
 | `DELETE /account` | `password` (not for demo accounts) | Removes your data; shared boards pass to a member |
 
-## Boards and tasks
+## Projects, boards and tasks
 
-Roles: **viewer** reads; **editor** also changes tasks; **owner** also manages the board and its members.
+A board is a project: it has a name, a description, members, tasks and linked repositories. Roles: **viewer**
+reads; **editor** also changes tasks and linked repositories; **owner** also manages the project and its members.
 
 | Method and path | Needs | Body |
 | --- | --- | --- |
-| `GET /boards` | member | |
-| `POST /boards` | | `name` (at most 10 owned boards) |
+| `GET /boards` | member | Each with `tasks: { total, done }` |
+| `POST /boards` | | `name`, optional `description` (at most 10 owned) |
 | `POST /boards/join` | | `code` |
 | `GET /boards/:id` | viewer | |
-| `PATCH /boards/:id` | owner | `name` |
+| `PATCH /boards/:id` | owner | `name`, `description` |
+| `POST /boards/:id/repositories` | editor | `repositoryId` of a public repository you connected |
+| `DELETE /boards/:id/repositories/:owner/:repo` | editor | |
 | `DELETE /boards/:id` | owner | |
 | `POST /boards/:id/invite` | owner | `role` (`editor` or `viewer`), `expiresInDays` (1 to 30) |
 | `DELETE /boards/:id/invite` | owner | |
@@ -167,7 +170,7 @@ For a private repository, asking, planning and analysing check that you can stil
 | `POST /repos/health` | `url` |
 | `POST /repos/summary` (stream) | `url` |
 | `GET /insights` | |
-| `GET /activity` | The 20 most recent things that happened: repositories, index runs, analyses, reviews, tasks |
+| `GET /activity` (`?boardId=`) | The 20 most recent things that happened, for you or for one project |
 | `GET /analyses`, `GET, DELETE /analyses/:id` | The list is paged |
 | `POST /analyses/documents/:indexId` (stream) | `kind`: `architecture`, `readme` or `api` |
 | `POST /analyses/issues/:indexId` | `url` of an issue in that repository, or `text` |

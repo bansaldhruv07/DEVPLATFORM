@@ -1,5 +1,5 @@
 import {
-  ChartColumn, Code2, Cog, FileSearch, FolderGit2, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, Settings, SquareKanban,
+  ChartColumn, Code2, Cog, FileSearch, FolderGit2, FolderKanban, GitPullRequest, HeartPulse, LayoutGrid, ListChecks, MessagesSquare, Settings, SquareKanban,
 } from 'lucide-react';
 
 /** `key` is the second keystroke of the "G then …" shortcut. */
@@ -8,6 +8,7 @@ export const NAV = [
     section: 'Workspace',
     items: [
       { href: '/dashboard', label: 'Overview', icon: LayoutGrid, key: 'o', keywords: 'home start' },
+      { href: '/dashboard/projects', label: 'Projects', icon: FolderKanban, key: 'm', keywords: 'workspace team members project' },
       { href: '/dashboard/repositories', label: 'Repositories', icon: FolderGit2, key: 'c', keywords: 'code files branches commits github connect' },
       { href: '/dashboard/ask', label: 'Ask codebase', icon: MessagesSquare, key: 'a', keywords: 'chat search rag question repository' },
       { href: '/dashboard/analyses', label: 'Analyses', icon: FileSearch, key: 'n', keywords: 'documentation readme architecture issue bug' },

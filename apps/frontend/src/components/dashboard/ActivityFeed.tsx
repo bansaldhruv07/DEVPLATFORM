@@ -2,7 +2,8 @@
 
 import Link from 'next/link';
 import {
-  CircleCheckBig, FileSearch, FolderGit2, GitPullRequest, History, SquareKanban, TriangleAlert,
+  ArrowRightLeft, CircleCheckBig, FileSearch, FolderGit2, FolderKanban, GitPullRequest, History, Pencil,
+  SquareKanban, TriangleAlert, UserMinus, UserPlus,
 } from 'lucide-react';
 import { cx, timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
@@ -18,11 +19,19 @@ const KIND = {
   review: { icon: GitPullRequest, tone: 'text-cobalt' },
   task_created: { icon: SquareKanban, tone: 'text-ink-3' },
   task_completed: { icon: CircleCheckBig, tone: 'text-good' },
+  task_moved: { icon: ArrowRightLeft, tone: 'text-ink-3' },
+  project_created: { icon: FolderKanban, tone: 'text-cobalt' },
+  project_updated: { icon: Pencil, tone: 'text-ink-3' },
+  repository_linked: { icon: FolderGit2, tone: 'text-cobalt' },
+  member_joined: { icon: UserPlus, tone: 'text-good' },
+  member_left: { icon: UserMinus, tone: 'text-ink-3' },
 } as const;
 
 /** What has happened in the workspace, newest first. */
-export function ActivityFeed({ className }: { className?: string }) {
-  const { data, error, loading, reload } = useResource<Activity[]>('/activity');
+export function ActivityFeed({ className, projectId }: { className?: string; projectId?: string }) {
+  const { data, error, loading, reload } = useResource<Activity[]>(
+    projectId ? `/activity?boardId=${projectId}` : '/activity'
+  );
   const { socket } = useSocket();
   // Background work finishing is the one thing that changes while this is on screen.
   useSocketEvent(socket, 'notification', reload);

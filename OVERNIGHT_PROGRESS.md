@@ -128,3 +128,15 @@ tests were written first and run against the old code, where 11 of 13 failed.
 across all specs, using real GitHub and Gemini, with no console errors.
 **Failed:** none. **Blocked:** the private repository check against real GitHub (no OAuth credentials); real email.
 **Database:** additive only (new indexes, one new field). No data migrated or deleted.
+
+## Master prompt, second pass (26 Dec 2026)
+
+Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is still waiting on an email provider.
+
+### Phase 3: complete
+- Projects screens (list, search, filter, sort, create) and a page per project: task counts, members, activity,
+  linked repositories, settings, delete. A board is the project; no second model was added
+- Project history (created, edited, linked, joined, left, moved) kept for 90 days
+- Breadcrumbs on nested screens; profile menu in the header
+- Passed: backend lint, project, activity, API, database and auth-required tests; 13/13 browser checks
+  (projects, navigation, boards) with no console errors

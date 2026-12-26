@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ArrowUpRight, FileCode2, GitCommitHorizontal, MessagesSquare, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, FileCode2, GitCommitHorizontal, MessagesSquare, RefreshCw } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
 import { timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
@@ -161,11 +161,8 @@ function RepositoryScreen() {
 
   return (
     <>
-      <Link href="/dashboard/repositories" className="mb-3 inline-flex items-center gap-1.5 text-xs font-semibold text-ink-3 hover:text-ink">
-        <ArrowLeft className="size-3.5" aria-hidden /> All repositories
-      </Link>
       <PageHeader
-        eyebrow={owner}
+        crumbs={[{ label: 'Repositories', href: '/dashboard/repositories' }]}
         title={repo}
         actions={
           <>
@@ -180,7 +177,8 @@ function RepositoryScreen() {
           </>
         }
       >
-        {description}
+        <span className="font-mono text-xs">{owner}/{repo}</span>
+        {description && <span className="block">{description}</span>}
       </PageHeader>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">

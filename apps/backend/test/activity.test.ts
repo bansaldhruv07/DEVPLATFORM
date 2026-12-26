@@ -108,7 +108,7 @@ describe('activity feed', () => {
     const joined = (await call('POST', '/boards/join', guest, { code: board.invite.code })).data;
     await call('POST', `/boards/${joined.id}/tasks`, guest, { title: 'From the guest' });
 
-    assert.deepEqual(await titles(owner), ['Linus Guest added “From the guest”']);
+    assert.deepEqual(await titles(owner), ['Linus Guest added “From the guest”', 'Linus Guest joined']);
     assert.ok((await titles(guest)).includes('You added “From the guest”'));
 
     assert.equal((await call('DELETE', `/boards/${board.id}/members/${ids.get(guest)}`, guest)).status, 200);

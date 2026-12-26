@@ -48,6 +48,8 @@ POST /boards/${ID}/invite
 DELETE /boards/${ID}/invite
 PATCH /boards/${ID}/members/${ID}
 DELETE /boards/${ID}/members/${ID}
+POST /boards/${ID}/repositories
+DELETE /boards/${ID}/repositories/acme/sample
 POST /boards/${ID}/tasks
 POST /boards/${ID}/tasks/bulk
 PATCH /tasks/${ID}

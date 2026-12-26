@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import Link from 'next/link';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { LoaderCircle, TriangleAlert, X } from 'lucide-react';
@@ -136,11 +137,14 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function PageHeader({
   eyebrow,
+  crumbs,
   title,
   children,
   actions,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
+  /** For screens below another one: the way back up, shown in place of the eyebrow. */
+  crumbs?: Array<{ label: string; href: string }>;
   title: string;
   children?: React.ReactNode;
   actions?: React.ReactNode;
@@ -152,7 +156,21 @@ export function PageHeader({
   return (
     <header className="mb-7 flex flex-wrap items-end justify-between gap-4 border-b border-rule pb-5">
       <div className="min-w-0">
-        <p className="label mb-2 !text-signal-text">{eyebrow}</p>
+        {crumbs ? (
+          <nav aria-label="Breadcrumb" className="mb-2">
+            <ol className="flex flex-wrap items-center gap-1.5">
+              {crumbs.map((crumb) => (
+                <li key={crumb.href} className="label flex items-center gap-1.5">
+                  <Link href={crumb.href} className="!text-signal-text hover:underline">{crumb.label}</Link>
+                  <span aria-hidden>/</span>
+                </li>
+              ))}
+              <li aria-current="page" className="label max-w-64 truncate">{title}</li>
+            </ol>
+          </nav>
+        ) : (
+          <p className="label mb-2 !text-signal-text">{eyebrow}</p>
+        )}
         <h1 className="display text-[1.75rem] leading-tight sm:text-[2.125rem]">{title}</h1>
         {children && <p className="mt-1.5 max-w-2xl text-sm text-ink-2">{children}</p>}
       </div>
@@ -196,6 +214,101 @@ export function Segmented<T extends string>({
           <span className="relative flex items-center gap-1.5">{option.label}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// ── Menu ───────────────────────────────────────────────────────────────────
+/** A button that opens a short list of actions. Arrow keys move, Escape closes. */
+export function Menu({
+  label,
+  trigger,
+  triggerClass,
+  items,
+  header,
+}: {
+  label: string;
+  trigger: React.ReactNode;
+  triggerClass?: string;
+  header?: React.ReactNode;
+  items: Array<{ label: string; icon?: React.ReactNode; href?: string; onSelect?: () => void }>;
+}) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const id = useId();
+
+  const rows = () => [...(root.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+
+  useEffect(() => {
+    if (!open) return;
+    rows()[0]?.focus();
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    window.addEventListener('pointerdown', outside);
+    return () => window.removeEventListener('pointerdown', outside);
+  }, [open]);
+
+  const onKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Tab') return setOpen(false);
+    if (event.key === 'Escape') {
+      setOpen(false);
+      button.current?.focus();
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const all = rows();
+    const at = all.indexOf(document.activeElement as HTMLElement);
+    all[(at + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+  };
+
+  const row = 'flex w-full items-center gap-2.5 rounded-sm px-2.5 py-2 text-left text-sm text-ink-2 hover:bg-sunken hover:text-ink focus:bg-sunken focus:text-ink focus:outline-none';
+
+  return (
+    <div ref={root} className="relative" onKeyDown={open ? onKeyDown : undefined}>
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+        className={triggerClass}
+      >
+        {trigger}
+      </button>
+      {open && (
+        <div className="absolute right-0 top-full z-40 mt-1.5 w-56 rounded-md border border-rule-strong bg-raised p-1 shadow-panel">
+          {header && <div className="border-b border-rule px-2.5 pb-2 pt-1.5">{header}</div>}
+          <div id={id} role="menu" aria-label={label} className="pt-1">
+            {items.map((item) =>
+              item.href ? (
+                <Link key={item.label} role="menuitem" href={item.href} onClick={() => setOpen(false)} className={row}>
+                  {item.icon}
+                  {item.label}
+                </Link>
+              ) : (
+                <button
+                  key={item.label}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setOpen(false);
+                    item.onSelect?.();
+                  }}
+                  className={row}
+                >
+                  {item.icon}
+                  {item.label}
+                </button>
+              )
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

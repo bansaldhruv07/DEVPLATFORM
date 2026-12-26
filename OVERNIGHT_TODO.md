@@ -82,3 +82,32 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] A hosted Redis before any deployment (the configured one no longer resolves)
 - [ ] Apply the data migration to the real database: `npm run migrate -w apps/backend -- --apply` (1 task)
 - [ ] Register a GitHub App (read-only Contents) with callback `<CLIENT_URL>/api/v1/auth/github/callback`, set the three variables, then test a real sign-in and a private repository
+
+## Second pass: Phases 3 to 8 against the master prompt (started 26 Dec 2026)
+
+Gaps found by reading the code. Everything else in the prompt already exists.
+
+### Phase 3
+- [x] Projects (a board is a project): description, linked public repositories, list with search and filter,
+      overview with members and activity, settings, delete with confirmation
+- [x] Breadcrumbs, profile menu
+
+### Phase 4
+- [ ] Pull request list and detail, commit detail
+- [ ] List and search the repositories a connected GitHub account can reach
+- [ ] Signed, de-duplicated GitHub webhooks
+
+### Phase 5
+- [ ] Saved conversations per repository (history kept by the server)
+- [ ] Keep secrets out of the index; cap model output tokens
+
+### Phase 6
+- [ ] Cancel a queued or running job; overall time limit per job
+
+### Phase 7
+- [ ] Task due dates; search, filter and sort on the board
+- [ ] Search across projects, tasks, repositories, conversations, analyses and reviews
+- [ ] Notification preferences; assignment notifications; project change history
+
+### Phase 8
+- [ ] Full-journey browser check, security and performance review, SECURITY.md, TESTING.md, final report

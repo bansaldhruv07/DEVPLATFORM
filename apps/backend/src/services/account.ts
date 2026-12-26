@@ -1,3 +1,4 @@
+import { ActivityEvent } from '../models/ActivityEvent';
 import { AiUsage } from '../models/AiUsage';
 import { Analysis } from '../models/Analysis';
 import { Board } from '../models/Board';
@@ -36,6 +37,7 @@ export const deleteAccount = async (userId: string) => {
       transferred++;
     } else {
       await Task.deleteMany({ boardId: board._id });
+      await ActivityEvent.deleteMany({ boardId: board._id });
       await board.deleteOne();
       closed.push(String(board._id));
     }

@@ -4,11 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
-import { LogOut, Menu, Search } from 'lucide-react';
+import { Keyboard, LogOut, Menu as MenuIcon, Search, Settings } from 'lucide-react';
 import { auth, errorMessage } from '@/lib/api';
 import { cx, initials } from '@/lib/format';
 import { useAuth } from '@/store/auth';
-import { Dialog } from '@/components/ui';
+import { Dialog, Menu } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
 import { CommandPalette } from './CommandPalette';
 import { Logo, Mark } from './Logo';
@@ -92,6 +92,34 @@ function Account() {
   );
 }
 
+function ProfileMenu() {
+  const user = useAuth((s) => s.user)!;
+
+  return (
+    <Menu
+      label="Your account"
+      triggerClass="grid size-8 place-items-center rounded-md bg-cobalt font-mono text-[0.6875rem] font-semibold text-cobalt-ink"
+      trigger={<span aria-hidden>{initials(user.name)}</span>}
+      header={
+        <>
+          <p className="truncate text-sm font-semibold">{user.name}</p>
+          <p className="truncate text-xs text-ink-3">{user.isDemo ? 'Demo account · 24 h' : user.email}</p>
+        </>
+      }
+      items={[
+        { label: 'Settings', href: '/dashboard/settings', icon: <Settings className="size-4" aria-hidden /> },
+        {
+          label: 'Keyboard shortcuts',
+          icon: <Keyboard className="size-4" aria-hidden />,
+          // The same key the shortcut listener answers to.
+          onSelect: () => setTimeout(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: '?' }))),
+        },
+        { label: 'Log out', icon: <LogOut className="size-4" aria-hidden />, onSelect: () => void signOut() },
+      ]}
+    />
+  );
+}
+
 /** The signed-in layout. Anyone without a session is sent to the sign-in page. */
 export function AppShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -138,7 +166,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-rule bg-paper/85 px-4 backdrop-blur sm:px-8">
         <button onClick={() => setMenu(true)} aria-label="Open menu" className="rounded-md p-1.5 hover:bg-sunken lg:hidden">
-          <Menu className="size-5" />
+          <MenuIcon className="size-5" />
         </button>
         <div className="lg:hidden">
           <Logo href="/dashboard" />
@@ -154,6 +182,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </button>
         <Notifications />
         <ThemeToggle />
+        <ProfileMenu />
       </header>
 
       <motion.main

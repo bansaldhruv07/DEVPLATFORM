@@ -6,6 +6,7 @@ import { objectId, parse } from '../lib/validate';
 import { authenticate, currentUser } from '../middleware/auth';
 import { rateLimit } from '../middleware/rateLimit';
 import { Board } from '../models/Board';
+import { Repository } from '../models/Repository';
 import { Task, TASK_ORIGINS, TASK_PRIORITIES, TASK_STATUSES } from '../models/Task';
 import { User } from '../models/User';
 import {
@@ -18,6 +19,8 @@ import {
   requireBoard,
   roleOf,
 } from '../services/boards';
+import { ActivityEvent } from '../models/ActivityEvent';
+import { recordEvent } from '../services/events';
 import { notify } from '../services/notifications';
 
 const MAX_TASKS_PER_BOARD = 500;
@@ -57,7 +60,19 @@ const patchSchema = z
   })
   .partial();
 
-const nameSchema = z.strictObject({ name: z.string().trim().min(1).max(60) });
+const projectFields = {
+  name: z.string().trim().min(1).max(60),
+  description: z.string().trim().max(500),
+};
+const newProject = z.strictObject({
+  name: projectFields.name,
+  description: projectFields.description.optional(),
+});
+const projectPatch = z
+  .strictObject(projectFields)
+  .partial()
+  .refine((changes) => Object.keys(changes).length > 0, 'Nothing to change');
+const MAX_LINKED_REPOSITORIES = 10;
 const memberRole = z.enum(['editor', 'viewer']);
 const inviteSchema = z.strictObject({
   role: memberRole.default('editor'),
@@ -76,6 +91,9 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     return {
       id: board.id as string,
       name: board.name,
+      description: board.description,
+      repositories: board.repositories.map((r) => ({ owner: r.owner, repo: r.repo })),
+      createdAt: board.get('createdAt') as Date,
       role,
       memberCount: board.memberIds.length,
       isOwner: role === 'owner',
@@ -123,17 +141,41 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
     const { userId } = currentUser(req);
     let boards = await Board.find({ memberIds: userId }).sort({ createdAt: 1 });
     if (boards.length === 0) boards = [await createBoard(userId, 'My board')];
-    res.json({ success: true, data: boards.map((board) => summary(board, userId)) });
+
+    const counts = await Task.aggregate<{ _id: unknown; total: number; done: number }>([
+      { $match: { boardId: { $in: boards.map((b) => b._id) } } },
+      {
+        $group: {
+          _id: '$boardId',
+          total: { $sum: 1 },
+          done: { $sum: { $cond: [{ $eq: ['$status', 'done'] }, 1, 0] } },
+        },
+      },
+    ]);
+    const byBoard = new Map(counts.map((c) => [String(c._id), c]));
+
+    res.json({
+      success: true,
+      data: boards.map((board) => ({
+        ...summary(board, userId),
+        tasks: {
+          total: byBoard.get(board.id)?.total ?? 0,
+          done: byBoard.get(board.id)?.done ?? 0,
+        },
+      })),
+    });
   });
 
   router.post('/boards', async (req, res) => {
     const user = currentUser(req);
-    const { name } = parse(nameSchema, req.body);
+    const { name, description } = parse(newProject, req.body);
     if ((await Board.countDocuments({ ownerId: user.userId })) >= 10) {
-      throw badRequest('You can own at most 10 boards');
+      throw badRequest('You can own at most 10 projects');
     }
     const owner = await User.findById(user.userId).select('expiresAt');
     const board = await createBoard(user.userId, name, owner?.expiresAt ?? undefined);
+    if (description) await board.set({ description }).save();
+    await recordEvent(board, user.userId, 'project_created', name);
     res.status(201).json({ success: true, data: summary(board, user.userId) });
   });
 
@@ -160,6 +202,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
       }
       const joined = await requireBoard(board.id, userId);
       if (!roleOf(board, userId)) {
+        await recordEvent(board, userId, 'member_joined');
         const person = await User.findById(userId).select('name');
         await notify(
           String(board.ownerId),
@@ -196,15 +239,51 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
   router.patch('/boards/:boardId', async (req, res) => {
     const { userId } = currentUser(req);
     const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
-    board.name = parse(nameSchema, req.body).name;
+    board.set(parse(projectPatch, req.body));
+    const changed = board.isModified('name') || board.isModified('description');
     await board.save();
+    if (changed) await recordEvent(board, userId, 'project_updated', board.name);
     res.json({ success: true, data: summary(board, userId) });
+  });
+
+  router.post('/boards/:boardId/repositories', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'editor');
+    const { repositoryId } = parse(z.strictObject({ repositoryId: z.string() }), req.body);
+    const repository = await Repository.findOne({ _id: objectId(repositoryId), userId });
+    if (!repository) throw notFound('Repository not found');
+    // Everyone on the project sees the name, so a private one must not be linked.
+    if (repository.isPrivate) throw badRequest('A private repository cannot be linked to a project');
+
+    const linked = board.repositories.some(
+      (r) => r.owner === repository.owner && r.repo === repository.repo
+    );
+    if (!linked) {
+      if (board.repositories.length >= MAX_LINKED_REPOSITORIES) {
+        throw badRequest(`A project can link at most ${MAX_LINKED_REPOSITORIES} repositories`);
+      }
+      board.repositories.push({ owner: repository.owner, repo: repository.repo });
+      await board.save();
+      await recordEvent(board, userId, 'repository_linked', `${repository.owner}/${repository.repo}`);
+    }
+    res.json({ success: true, data: summary(board, userId) });
+  });
+
+  router.delete('/boards/:boardId/repositories/:owner/:repo', async (req, res) => {
+    const { userId } = currentUser(req);
+    const board = await requireBoard(objectId(req.params.boardId), userId, 'editor');
+    await Board.updateOne(
+      { _id: board._id },
+      { $pull: { repositories: { owner: req.params.owner, repo: req.params.repo } } }
+    );
+    res.json({ success: true, data: summary(await requireBoard(board.id, userId), userId) });
   });
 
   router.delete('/boards/:boardId', async (req, res) => {
     const { userId } = currentUser(req);
     const board = await requireBoard(objectId(req.params.boardId), userId, 'owner');
     await Task.deleteMany({ boardId: board._id });
+    await ActivityEvent.deleteMany({ boardId: board._id });
     await board.deleteOne();
     realtime.closeBoard(board.id);
     res.json({ success: true });
@@ -268,6 +347,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
 
     await Board.updateOne({ _id: board._id }, { $pull: { memberIds: memberId, viewerIds: memberId } });
     await Task.updateMany({ boardId: board._id, assigneeId: memberId }, { assigneeId: null });
+    await recordEvent(board, memberId, 'member_left');
     realtime.removeFromBoard(board.id, memberId);
     res.json({ success: true });
   });
@@ -313,8 +393,11 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
       task.completedAt = status === 'done' ? new Date() : null;
     }
 
+    const moved = status !== task.status;
     task.set(changes);
     await task.save();
+    // Finishing a task is already in the feed, from the task itself.
+    if (moved && status !== 'done') await recordEvent(board, userId, 'task_moved', `${task.title}|${status}`);
 
     const renumbered = changes.order === undefined ? [] : await rebalanceColumn(board._id, status);
     const current = renumbered.find((t) => t.id === task.id) ?? task;

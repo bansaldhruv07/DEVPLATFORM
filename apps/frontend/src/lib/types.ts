@@ -154,9 +154,19 @@ export interface NewTask {
 
 export type BoardRole = 'owner' | 'editor' | 'viewer';
 
+export interface LinkedRepository {
+  owner: string;
+  repo: string;
+}
+
 export interface Board {
   id: string;
   name: string;
+  description: string;
+  repositories: LinkedRepository[];
+  createdAt: string;
+  /** Only present in the list of boards. */
+  tasks?: { total: number; done: number };
   role: BoardRole;
   memberCount: number;
   isOwner: boolean;
@@ -339,7 +349,9 @@ export interface AppNotification {
 
 export interface Activity {
   id: string;
-  type: 'repository' | 'indexed' | 'index_failed' | 'analysis' | 'review' | 'task_created' | 'task_completed';
+  type:
+    | 'repository' | 'indexed' | 'index_failed' | 'analysis' | 'review' | 'task_created' | 'task_completed'
+    | 'project_created' | 'project_updated' | 'repository_linked' | 'member_joined' | 'member_left' | 'task_moved';
   title: string;
   detail?: string;
   link: string;

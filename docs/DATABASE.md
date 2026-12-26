@@ -11,6 +11,7 @@ erDiagram
   User ||--o{ EmailToken : "is sent"
   User }o--o{ Board : "is a member of"
   Board ||--o{ Task : holds
+  Board ||--o{ ActivityEvent : "has history"
   User |o--o{ Task : "is assigned"
   User ||--o{ Repository : connects
   User ||--o{ RepoIndex : indexes
@@ -27,7 +28,8 @@ erDiagram
 | `users` | An account | `password` (bcrypt, never returned by default), `tokenVersion`, `emailVerified`, encrypted `github` tokens |
 | `sessions` | A signed-in device | Hashes of the current and previous refresh token |
 | `emailtokens` | A pending reset or confirmation link | Hash of the token, `purpose` |
-| `boards` | A shared task board | `ownerId`, `memberIds`, `viewerIds`, invite code and expiry |
+| `boards` | A project and its task board | `description`, linked `repositories`, `ownerId`, `memberIds`, `viewerIds`, invite |
+| `activityevents` | Something that happened to a project and cannot be read back later | `type`, `actorId`, `subject` |
 | `tasks` | A card | `status`, `priority`, `order`, `assigneeId`, `completedAt` |
 | `repositories` | A connected GitHub repository | Details from the last sync |
 | `repoindexes` | The search index of one repository | `status`, `progress`, `commitSha`, `isPrivate` |
@@ -49,6 +51,7 @@ All collections carry `createdAt` and `updatedAt`, except `chunks` and `aiusages
 | emailtokens | `tokenHash` (unique) | Using a link |
 | boards | `memberIds`; `ownerId`; `inviteCode` (unique) | Listing, limits and account deletion, joining |
 | tasks | `boardId, status, order` | A board's columns |
+| activityevents | `boardId, createdAt` | A project's history |
 | repositories, repoindexes | `userId, owner, repo` (unique) | Lists; one per repository per person |
 | chunks | `indexId`; `hash` | Loading a repository; reusing embeddings |
 | analyses, reviews, jobruns, notifications | `userId, createdAt, _id` (newest first) | Paged lists without sorting in memory |
@@ -66,7 +69,7 @@ user's task assignments, and failing abandoned jobs when the server starts.
 - **Deleting an account** removes everything that is the person's. A board other people use passes to one of them.
 - **Deleting an index** removes its chunks, analyses and job history.
 - **Automatic expiry:** sessions and email links at their end; job runs and notifications after 30 days;
-  AI usage after 90; demo accounts and their boards, tasks, repositories and analyses after 24 hours.
+  AI usage and project history after 90; demo accounts and their boards, tasks, repositories and analyses after 24 hours.
   A demo's job runs, notifications and usage rows age out on the longer schedules.
 
 ## Consistency
@@ -92,5 +95,5 @@ backing up the database.
 
 ## Deliberately not modelled
 
-Projects (boards fill that role), saved chat conversations, task due dates, per-task history and server-side
+A separate project record (a board is the project), saved chat conversations, task due dates, per-task history and server-side
 preferences (the theme is stored in the browser). None is needed by a current feature.

@@ -3,6 +3,9 @@ import { Schema, model, Types } from 'mongoose';
 const boardSchema = new Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 60 },
+    description: { type: String, trim: true, maxlength: 500, default: '' },
+    /** Public GitHub repositories the project is about, by name. */
+    repositories: [{ _id: false, owner: { type: String, required: true }, repo: { type: String, required: true } }],
     ownerId: { type: Types.ObjectId, ref: 'User', required: true },
     /** Everyone allowed to see the board, including the owner. */
     memberIds: [{ type: Types.ObjectId, ref: 'User', index: true }],
