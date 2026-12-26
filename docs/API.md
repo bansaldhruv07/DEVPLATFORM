@@ -21,7 +21,7 @@ a replaced token ends the session. Sessions end 30 days after sign-in.
 
 | Method and path | Body | Notes |
 | --- | --- | --- |
-| `POST /auth/register` | `name`, `email`, `password` (8 to 72) | Returns user and access token |
+| `POST /auth/register` | `name`, `email`, `password` (8 characters to 72 bytes) | Returns user and access token; emails a confirmation link |
 | `POST /auth/login` | `email`, `password` | |
 | `POST /auth/demo` | | Temporary account with sample data |
 | `POST /auth/refresh` | | `204` when there is no cookie |
@@ -29,6 +29,23 @@ a replaced token ends the session. Sessions end 30 days after sign-in.
 | `POST /auth/logout-all` | | Ends every session |
 | `GET /auth/sessions` | | Signed-in devices; `current` marks this one |
 | `DELETE /auth/sessions/:id` | | |
+| `GET /auth/providers` | | `github` and `email`: what this server can offer |
+
+## Password reset and email confirmation
+
+Links carry a random one-time token after `#`, which the browser does not send to any server. Only its hash is
+stored. A newer link replaces the older one. With no mail provider these answer `503`.
+
+| Method and path | Body | Notes |
+| --- | --- | --- |
+| `POST /auth/password/forgot` | `email` | Same answer whether or not the account exists; 3 per address per hour |
+| `POST /auth/password/reset` | `token`, `password` | Link lasts 30 minutes. Ends every session |
+| `POST /auth/email/verify` | `token` | Link lasts 24 hours |
+| `POST /auth/email/resend` | | Signed in; 3 per hour. `sent: false` if already confirmed |
+
+A reset confirms the address. If it had not been confirmed before, the reset also disconnects GitHub, so that
+someone who signed up with another person's address keeps no way in. Confirmation is shown in Settings but is
+not required to use the app.
 
 ## Account
 

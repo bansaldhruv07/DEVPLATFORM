@@ -12,6 +12,9 @@ Baseline on the backup commit: `npm run lint` clean, 56/56 tests pass, `npm run 
 | A5 | No minimum JWT secret length; no issuer or audience | `config/env.ts`, `services/tokens.ts` | 1 | fixed |
 | A6 | Proxy hop count unverified for IP rate limits | `app.ts`, `middleware/rateLimit.ts` | 8 (needs a deployment) | open |
 | A7 | Dependency advisories | `package-lock.json` | 1 | 3 of 6 fixed; 3 moderate need BullMQ 6 |
+| A8 | Request logs kept query strings, including the GitHub sign-in code | `middleware/requestLogger.ts`, `errorHandler.ts` | 1 | fixed: path only |
+| A9 | Password limit counted characters; bcrypt reads 72 bytes | `routes/auth.ts`, `routes/account.ts` | 1 | fixed |
+| A10 | No password reset or email confirmation | `routes/auth.ts` | 1 | built and tested; real delivery needs a Resend key and domain |
 | B1 | Invite codes never expire; every member can edit everything | `models/Board.ts`, `routes/boards.ts` | 2 | fixed |
 | B2 | No account deletion or password change | `routes/auth.ts` | 2 | fixed |
 | B3 | Review findings stored as untyped `Mixed` | `models/Review.ts` | 2 | fixed |

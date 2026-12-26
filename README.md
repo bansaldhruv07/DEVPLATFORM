@@ -19,6 +19,7 @@ real-time team board.
 | **Repo health** | A transparent score out of 100 from GitHub data, commit activity, languages and an optional AI assessment. |
 | **Explain and debug** | Streamed explanations and fixes for pasted code. |
 | **Insights** | Requests, tokens, median and 95th percentile latency, error rate, and delivery metrics. |
+| **Accounts** | Rotating sessions you can end per device, password reset and email confirmation by one-time link, GitHub sign-in, account deletion. |
 
 A one-click demo account (with sample data, deleted after 24 hours) lets visitors try it without signing up.
 
@@ -128,3 +129,6 @@ Vercel for the web app, Render for the API and queue, MongoDB Atlas for data. Fo
   which has not yet been tested against GitHub.
 - Gemini's free tier limits embeddings to 100 per minute, so large repositories take a few minutes.
 - Socket.IO presence assumes a single API instance; scaling out needs the Redis adapter.
+- Password reset needs a Resend API key and a verified domain; no real message has been sent yet. In
+  development without a key, each email is printed to the API's terminal.
+- Confirming an email address is not yet required for anything.

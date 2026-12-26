@@ -97,3 +97,19 @@
   (not opened or tested)
 - GitHub's `main` had one commit not seen locally (`782faa1`, adds `render.yaml`). Merged it into the branch and
   kept the branch's `render.yaml`. No file other than these notes changed, so tests were not re-run
+
+## Phase 1 revisited: account email and two log/password fixes (26 Dec 2026)
+
+Checked against the Phase 1 instruction. Phase 0 backup re-verified first: the archive restores (147 files, all
+checksums match) and the Git bundle verifies. The rest of Phase 1 was already in place; these gaps were closed:
+
+- Password reset and email confirmation: one-time hashed tokens, Resend adapter over HTTPS, three web pages.
+  Off, and saying so, when no provider is configured; in development each email is printed to the terminal
+- Request and error logs no longer include query strings
+- New passwords are limited to 72 bytes, not 72 characters
+
+**Passed:** backend lint; 139/139 tests with a real Redis (20 new); both builds; frontend lint; 19/19 browser
+checks (auth, recovery, boards, settings, navigation) with no console errors.
+**Failed:** none. **Not run:** the other browser specs (repositories, intelligence, jobs, dashboard), whose code
+did not change. **Blocked:** real email delivery (no Resend key or domain).
+**Audit:** 5 moderate advisories, unchanged.

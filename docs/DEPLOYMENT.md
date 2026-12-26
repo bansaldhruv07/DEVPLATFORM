@@ -31,6 +31,20 @@ Register a GitHub App with read-only **Contents** permission and the callback UR
 `TOKEN_ENCRYPTION_KEY` (32 characters or more) on the API. The button appears when all three are set. Test a
 sign-in and a private repository afterwards: neither has been tried against GitHub yet.
 
+## Account email (needed for password reset)
+
+Without it the app works, but there is no "Forgot your password?" link and addresses cannot be confirmed.
+
+1. Create a [Resend](https://resend.com) account and **verify a domain you control**. Without one, Resend only
+   delivers to your own address.
+2. On the API set `RESEND_API_KEY` and `MAIL_FROM` (for example `DevPlatform <no-reply@your-domain>`). The API
+   will not start with only one of them.
+3. `CLIENT_URL` is used to build the links; its first entry must be the public web address.
+4. Ask for a reset for your own account and follow the link.
+
+It sends over HTTPS rather than SMTP, because Render's free web services block the SMTP ports. **No message has
+been sent through Resend yet:** the request format is tested against a local stand-in.
+
 ## Running the worker separately (optional)
 
 Indexing runs inside the API by default. To move it out, run a second service with the same variables:

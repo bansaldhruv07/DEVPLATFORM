@@ -14,6 +14,9 @@ Check: a failing job retries; production refuses to start without Redis; a reuse
 - [x] Real job retries and stale job sweep (A1)
 - [x] Refresh sessions with rotation and reuse detection, issuer and audience (A4, A5)
 - [x] Integration test against a real Redis
+- [x] Password reset and email confirmation, with tests and pages
+- [x] Logs without query strings; 72-byte password limit
+- [ ] Real email delivery (blocked: needs a Resend API key and a verified domain)
 
 ## Phase 2: database and API architecture
 Check: a viewer cannot edit; deleting an account removes its data; migration has a dry run.
@@ -60,6 +63,8 @@ Check: full browser run passes; container images build if Docker is running; dep
 - [ ] Container images build (blocked: Docker was not running)
 
 ## Deferred (needs the owner or a later decision)
+- [ ] Email: add `RESEND_API_KEY` and `MAIL_FROM` on the host, then send one real reset
+- [ ] Decide whether an unconfirmed address should be blocked from anything (today: nothing)
 - [ ] Replace the rejected `GITHUB_TOKEN` in `apps/backend/.env`
 - [ ] BullMQ 6 upgrade, to clear 3 moderate advisories (major version)
 - [ ] 2 moderate advisories in `nodemon`'s `minimatch` (development only)
