@@ -94,5 +94,25 @@ export const fakeGitHub: GitHubApi = {
     },
   ],
   getPull: async (_o, _r, number) => ({ title: 'Sample', html_url: 'https://github.com/a/b/pull/1', number, changed_files: 1 }),
+  getCommit: async (_o, _r, sha) => ({
+    sha,
+    html_url: `https://github.com/a/b/commit/${sha}`,
+    commit: { message: 'First commit\n\nDetails', author: { name: 'Ada', date: '2026-01-02T00:00:00Z' } },
+    author: { login: 'ada' },
+    stats: { additions: 2, deletions: 1 },
+    files: [{ filename: 'src/a.ts', status: 'modified', additions: 2, deletions: 1, patch: '@@ -1 +1,2 @@\n-a\n+b\n+c' }],
+  }),
+  listPulls: async (_o, _r, state) => [
+    { title: 'Add sessions', html_url: 'https://github.com/a/b/pull/7', number: 7, changed_files: 1, state: state === 'closed' ? 'closed' : 'open', user: { login: 'ada' }, created_at: '2026-01-03T00:00:00Z', head: { ref: 'sessions' }, base: { ref: 'main' } },
+  ],
+  listUserRepos: async (page) =>
+    page > 1
+      ? []
+      : ['mine/api', 'mine/web', 'team/secret'].map((name) => ({
+          name: name.split('/')[1], full_name: name, private: name === 'team/secret', description: `The ${name.split('/')[1]}`,
+          html_url: `https://github.com/${name}`, stargazers_count: 0, forks_count: 0, open_issues_count: 0,
+          subscribers_count: 0, created_at: '2025-01-01T00:00:00Z', pushed_at: '2026-01-01T00:00:00Z',
+          language: 'TypeScript', license: null, default_branch: 'main',
+        })),
   getPullFiles: async () => [{ filename: 'src/a.ts', status: 'modified', patch: '@@ -1 +1,2 @@\n const a = 1;\n+eval(input);' }],
 };

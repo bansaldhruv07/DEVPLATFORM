@@ -93,9 +93,10 @@ Gaps found by reading the code. Everything else in the prompt already exists.
 - [x] Breadcrumbs, profile menu
 
 ### Phase 4
-- [ ] Pull request list and detail, commit detail
-- [ ] List and search the repositories a connected GitHub account can reach
-- [ ] Signed, de-duplicated GitHub webhooks
+- [x] Pull request list and detail, commit detail
+- [x] List and search the repositories a connected GitHub account can reach (tested with a fake account)
+- [x] Signed, de-duplicated GitHub webhooks (tested with signed test requests)
+- [ ] Blocked: live OAuth sign-in, account repository list and webhook deliveries from GitHub (needs a GitHub App)
 
 ### Phase 5
 - [ ] Saved conversations per repository (history kept by the server)

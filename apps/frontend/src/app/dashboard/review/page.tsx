@@ -65,9 +65,10 @@ export default function ReviewPage() {
 }
 
 function ReviewScreen() {
-  const requested = useSearchParams().get('open');
+  const query = useSearchParams();
+  const requested = query.get('open');
   const [mode, setMode] = useState<'url' | 'diff'>('url');
-  const [url, setUrl] = useState('');
+  const [url, setUrl] = useState(() => query.get('url') ?? '');
   const [diff, setDiff] = useState('');
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);

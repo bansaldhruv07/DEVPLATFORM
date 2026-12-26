@@ -357,3 +357,47 @@ export interface Activity {
   link: string;
   at: string;
 }
+
+export interface ChangedFile {
+  path: string;
+  status: string;
+  additions: number;
+  deletions: number;
+  /** Null for binary and very large files. */
+  patch: string | null;
+}
+
+export interface CommitDetail extends CommitInfo {
+  additions: number;
+  deletions: number;
+  files: ChangedFile[];
+  truncated: boolean;
+}
+
+export interface PullSummary {
+  number: number;
+  title: string;
+  url: string;
+  state: 'open' | 'closed' | 'merged';
+  draft: boolean;
+  author: string;
+  createdAt: string | null;
+  from: string | null;
+  into: string | null;
+}
+
+export interface PullDetail extends PullSummary {
+  body: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  changedFiles: number;
+  files: ChangedFile[];
+  truncated: boolean;
+}
+
+export interface AccountRepositories {
+  connected: boolean;
+  repositories: Array<{ fullName: string; description: string; isPrivate: boolean; language: string | null }>;
+  truncated?: boolean;
+}

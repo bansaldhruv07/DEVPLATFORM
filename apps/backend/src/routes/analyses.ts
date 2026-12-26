@@ -86,8 +86,15 @@ export const analysisRoutes = (deps: Deps) => {
   };
 
   router.get('/', async (req, res) => {
-    const { limit, cursor } = parse(z.object(pageFields(30)), req.query);
-    const rows = await Analysis.find({ userId: currentUser(req).userId, ...olderThan(cursor) })
+    const { limit, cursor, repository } = parse(
+      z.object({ ...pageFields(30), repository: z.string().max(200).optional() }),
+      req.query
+    );
+    const rows = await Analysis.find({
+      userId: currentUser(req).userId,
+      ...(repository ? { repository } : {}),
+      ...olderThan(cursor),
+    })
       .select('repository kind title createdAt')
       .sort(NEWEST_FIRST)
       .limit(limit + 1);

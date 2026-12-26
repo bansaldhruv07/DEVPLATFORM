@@ -40,6 +40,8 @@ const schema = z.object({
   GEMINI_EMBED_MODEL: z.string().default('gemini-embedding-001'),
   GITHUB_TOKEN: z.string().optional(),
   /** GitHub sign-in is switched on only when these three are all set. */
+  /** Turns on `POST /api/v1/webhooks/github`. */
+  GITHUB_WEBHOOK_SECRET: z.string().min(16, 'Use at least 16 random characters').optional(),
   GITHUB_CLIENT_ID: z.string().optional(),
   GITHUB_CLIENT_SECRET: z.string().optional(),
   /** Encrypts GitHub tokens in the database. Changing it disconnects every account. */

@@ -21,7 +21,7 @@ Branch on `code`, not on the message: `bad_request`, `invalid_body`, `payload_to
 
 ## Paged lists
 
-`GET /analyses`, `/reviews`, `/jobs` and `/notifications` return the newest first. `limit` (1 to 100) sets the
+`GET /analyses` (`?repository=owner/name`), `/reviews`, `/jobs` and `/notifications` return the newest first. `limit` (1 to 100) sets the
 page size, and `meta.nextCursor` is passed back as `cursor` for the next page; `null` means there is no more.
 The cursor names the last record seen, so new records do not shift later pages. Boards, repositories, indexes
 and sessions have small fixed limits and are returned whole.
@@ -134,7 +134,10 @@ reads; **editor** also changes tasks and linked repositories; **owner** also man
 | `POST /repositories` | `url`. Public repositories, or private ones if you connected GitHub |
 | `GET, DELETE /repositories/:id` | |
 | `POST /repositories/:id/sync` | Refresh details and the newest commit |
-| `GET /repositories/:id/branches`, `/commits?ref=`, `/tree?ref=` | |
+| `GET /repositories/:id/branches`, `/tree?ref=` | |
+| `GET /repositories/:id/commits?ref=`, `/commits/:sha` | A page of history; one commit with its changed files |
+| `GET /repositories/:id/pulls?state=`, `/pulls/:number` | `open`, `closed` or `all`; one with description and files |
+| `GET /repositories/available?q=` | Repositories your connected GitHub account can reach |
 | `GET /repositories/:id/file?ref=&path=` | Up to 200 KB; binary files return no content |
 | `GET /repositories/:id/readme` | |
 
@@ -148,6 +151,16 @@ Active only when `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and `TOKEN_ENCRYPTIO
 | `GET /auth/github/start` (`?link=1` to connect an account) | Redirects to GitHub |
 | `GET /auth/github/callback` | Signs in, or connects, then redirects to the app |
 | `DELETE /account/github` | Requires that a password is set |
+
+The commit, pull request and available lists are paged by GitHub, 30 at a time, with the same `cursor` and
+`meta.nextCursor`. Patches are cut at 20,000 characters and 50 files.
+
+## Webhooks
+
+`POST /webhooks/github` takes no token; the `X-Hub-Signature-256` header must match the shared secret. A
+delivery already handled answers `duplicate: true`. A push to the default branch updates the newest commit of
+everyone's copy of that repository and notifies them (for a private one, only while they can still read it).
+Making a repository private also unlinks it from projects.
 
 ## Repositories and AI
 

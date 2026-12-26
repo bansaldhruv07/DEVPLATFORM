@@ -207,6 +207,7 @@ export const boardRoutes = ({ tokens, cache, realtime }: Deps) => {
         await notify(
           String(board.ownerId),
           {
+            category: 'projects',
             title: `${person?.name ?? 'Someone'} joined “${board.name}”`,
             body: `They can ${board.inviteRole === 'viewer' ? 'view' : 'edit'} it.`,
             link: `/dashboard/kanban?board=${board.id}`,

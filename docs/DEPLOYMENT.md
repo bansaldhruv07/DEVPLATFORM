@@ -26,10 +26,21 @@ The API will not start in production without Redis, with JWT secrets that are sh
 
 ## GitHub sign-in (optional)
 
-Register a GitHub App with read-only **Contents** permission and the callback URL
+Register a GitHub App with read-only **Contents** and **Pull requests** permissions and the callback URL
 `<CLIENT_URL>/api/v1/auth/github/callback`. Set `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` and
 `TOKEN_ENCRYPTION_KEY` (32 characters or more) on the API. The button appears when all three are set. Test a
 sign-in and a private repository afterwards: neither has been tried against GitHub yet.
+
+## GitHub webhooks (optional)
+
+Keeps connected repositories current without pressing Sync. Set `GITHUB_WEBHOOK_SECRET` (16 random characters
+or more) on the API. In the GitHub App (or a repository's settings) add a webhook:
+
+- URL: `<API address>/api/v1/webhooks/github`, content type `application/json`, the same secret
+- Events: **Pushes** and **Repositories**
+
+Without the variable the address answers `404`. It has been tested with signed test requests only, not with
+deliveries from GitHub.
 
 ## Account email (needed for password reset)
 

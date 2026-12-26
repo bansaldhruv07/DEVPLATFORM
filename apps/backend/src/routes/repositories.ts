@@ -9,14 +9,24 @@ import { RepoIndex } from '../models/RepoIndex';
 import { Repository } from '../models/Repository';
 import { User } from '../models/User';
 import { languageOf } from '../rag/files';
-import { isSafePath, isSafeRef, parseRepoUrl } from '../services/github';
+import { isSafePath, isSafeRef, PAGE_SIZE, parseRepoUrl, PullFile, PullRequest } from '../services/github';
 
 const MAX_REPOSITORIES = 50;
 const MAX_TREE_ENTRIES = 5000;
 const MAX_FILE_BYTES = 200_000;
+const MAX_CHANGED_FILES = 50;
+const MAX_PATCH_CHARS = 20_000;
+/** Pages of 100 read from a connected account: enough to search, without emptying the API limit. */
+const ACCOUNT_PAGES = 3;
 
 const refSchema = z.string().refine(isSafeRef, 'Not a valid branch or commit').optional();
+/** GitHub numbers its pages; they are passed on as this API's cursor. */
+const cursor = z.coerce.number().int().min(1).max(100).default(1);
 const querySchema = z.object({ ref: refSchema });
+const commitsSchema = querySchema.extend({ cursor });
+const pullsSchema = z.object({ state: z.enum(['open', 'closed', 'all']).default('open'), cursor });
+const shaSchema = z.string().regex(/^[a-f0-9]{6,40}$/i);
+const availableSchema = z.object({ q: z.string().trim().max(100).default(''), cursor });
 const fileSchema = querySchema.extend({ path: z.string().refine(isSafePath, 'Not a valid file path') });
 
 export const repositoryRoutes = ({ tokens, cache, github, githubFor }: Deps) => {
@@ -104,6 +114,68 @@ export const repositoryRoutes = ({ tokens, cache, github, githubFor }: Deps) => 
     return { repository, client, owner, repo, key, resolve };
   };
 
+  const changedFiles = (files: PullFile[] = []) =>
+    files.slice(0, MAX_CHANGED_FILES).map((file) => ({
+      path: file.filename,
+      status: file.status,
+      additions: file.additions ?? 0,
+      deletions: file.deletions ?? 0,
+      // GitHub leaves the patch out for binary and very large files.
+      patch: file.patch?.slice(0, MAX_PATCH_CHARS) ?? null,
+    }));
+
+  const pullSummary = (pull: PullRequest) => ({
+    number: pull.number,
+    title: pull.title,
+    url: pull.html_url,
+    state: pull.merged_at ? 'merged' : (pull.state ?? 'open'),
+    draft: Boolean(pull.draft),
+    author: pull.user?.login ?? 'Unknown',
+    createdAt: pull.created_at ?? null,
+    from: pull.head?.ref ?? null,
+    into: pull.base?.ref ?? null,
+  });
+
+  // Before `/:id`, or "available" would be read as one.
+  router.get('/available', async (req, res) => {
+    const { userId } = currentUser(req);
+    const { q, cursor: wanted } = parse(availableSchema, req.query);
+    const { client, scope } = await accessFor(userId);
+    // Without a connected account there is no list of "your" repositories to show.
+    if (scope === 'public') {
+      return res.json({ success: true, data: { connected: false, repositories: [] }, meta: { nextCursor: null } });
+    }
+
+    const all = await cached(`gh:${scope}:account-repos`, 60, async () => {
+      const found = [];
+      for (let n = 1; n <= ACCOUNT_PAGES; n++) {
+        const batch = await client.listUserRepos(n);
+        found.push(
+          ...batch.map((info) => ({
+            fullName: info.full_name,
+            description: info.description ?? '',
+            isPrivate: info.private,
+            language: info.language,
+          }))
+        );
+        if (batch.length < 100) break;
+      }
+      return found;
+    });
+
+    const needle = q.toLowerCase();
+    const matches = all.filter((r) => `${r.fullName} ${r.description}`.toLowerCase().includes(needle));
+    res.json({
+      success: true,
+      data: {
+        connected: true,
+        repositories: matches.slice((wanted - 1) * PAGE_SIZE, wanted * PAGE_SIZE),
+        truncated: all.length === ACCOUNT_PAGES * 100,
+      },
+      meta: { nextCursor: matches.length > wanted * PAGE_SIZE ? String(wanted + 1) : null },
+    });
+  });
+
   router.get('/', async (req, res) => {
     const { userId } = currentUser(req);
     const [repositories, indexes] = await Promise.all([
@@ -166,9 +238,13 @@ export const repositoryRoutes = ({ tokens, cache, github, githubFor }: Deps) => 
 
   router.get('/:id/commits', async (req, res) => {
     const { client, owner, repo, key, resolve } = await open(req);
-    const sha = await resolve(parse(querySchema, req.query).ref);
-    const commits = await cached(`${key}:commits:${sha}`, 3600, () => client.getCommits(owner, repo, sha));
+    const { ref, cursor: wanted } = parse(commitsSchema, req.query);
+    const sha = await resolve(ref);
+    const commits = await cached(`${key}:commits:${sha}:${wanted}`, 3600, () =>
+      client.getCommits(owner, repo, sha, wanted)
+    );
     res.json({
+      meta: { nextCursor: commits.length === PAGE_SIZE && wanted < 100 ? String(wanted + 1) : null },
       success: true,
       data: commits.map((c) => ({
         sha: c.sha,
@@ -177,6 +253,64 @@ export const repositoryRoutes = ({ tokens, cache, github, githubFor }: Deps) => 
         author: c.author?.login ?? c.commit.author?.name ?? 'Unknown',
         date: c.commit.author?.date ?? null,
       })),
+    });
+  });
+
+  router.get('/:id/commits/:sha', async (req, res) => {
+    const { client, owner, repo, key } = await open(req);
+    const sha = parse(shaSchema, req.params.sha);
+    const commit = await cached(`${key}:commit:${sha}`, 3600, () => client.getCommit(owner, repo, sha));
+    res.json({
+      success: true,
+      data: {
+        sha: commit.sha,
+        url: commit.html_url,
+        message: commit.commit.message.slice(0, 5000),
+        author: commit.author?.login ?? commit.commit.author?.name ?? 'Unknown',
+        date: commit.commit.author?.date ?? null,
+        additions: commit.stats?.additions ?? 0,
+        deletions: commit.stats?.deletions ?? 0,
+        files: changedFiles(commit.files),
+        truncated: (commit.files?.length ?? 0) > MAX_CHANGED_FILES,
+      },
+    });
+  });
+
+  router.get('/:id/pulls', async (req, res) => {
+    const { client, owner, repo, key } = await open(req);
+    const { state, cursor: wanted } = parse(pullsSchema, req.query);
+    const pulls = await cached(`${key}:pulls:${state}:${wanted}`, 60, () =>
+      client.listPulls(owner, repo, state, wanted)
+    );
+    res.json({
+      success: true,
+      data: pulls.map(pullSummary),
+      meta: { nextCursor: pulls.length === PAGE_SIZE && wanted < 100 ? String(wanted + 1) : null },
+    });
+  });
+
+  router.get('/:id/pulls/:number', async (req, res) => {
+    const { client, owner, repo, key } = await open(req);
+    const number = parse(z.coerce.number().int().min(1).max(99_999_999), req.params.number);
+    const detail = await cached(`${key}:pull:${number}`, 60, async () => {
+      const [pull, files] = await Promise.all([
+        client.getPull(owner, repo, number),
+        client.getPullFiles(owner, repo, number),
+      ]);
+      return { pull, files };
+    });
+    res.json({
+      success: true,
+      data: {
+        ...pullSummary(detail.pull),
+        body: detail.pull.body?.slice(0, 20_000) ?? '',
+        commits: detail.pull.commits ?? 0,
+        additions: detail.pull.additions ?? 0,
+        deletions: detail.pull.deletions ?? 0,
+        changedFiles: detail.pull.changed_files,
+        files: changedFiles(detail.files),
+        truncated: detail.pull.changed_files > MAX_CHANGED_FILES,
+      },
     });
   });
 

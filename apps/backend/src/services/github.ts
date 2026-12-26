@@ -35,12 +35,26 @@ export interface PullRequest {
   html_url: string;
   number: number;
   changed_files: number;
+  state?: string;
+  draft?: boolean;
+  body?: string | null;
+  user?: { login: string } | null;
+  created_at?: string;
+  updated_at?: string;
+  merged_at?: string | null;
+  additions?: number;
+  deletions?: number;
+  commits?: number;
+  head?: { ref: string };
+  base?: { ref: string };
 }
 
 export interface PullFile {
   filename: string;
   status: string;
   patch?: string;
+  additions?: number;
+  deletions?: number;
 }
 
 export interface Issue {
@@ -54,6 +68,13 @@ export interface Branch {
   name: string;
   commit: { sha: string };
 }
+
+export interface CommitDetail extends Commit {
+  stats?: { additions: number; deletions: number };
+  files?: PullFile[];
+}
+
+export type PullState = 'open' | 'closed' | 'all';
 
 export interface Commit {
   sha: string;
@@ -75,7 +96,11 @@ export interface GitHubApi {
   getPullFiles(owner: string, repo: string, number: number): Promise<PullFile[]>;
   getBranches(owner: string, repo: string): Promise<Branch[]>;
   getIssue(owner: string, repo: string, number: number): Promise<Issue>;
-  getCommits(owner: string, repo: string, sha: string): Promise<Commit[]>;
+  getCommits(owner: string, repo: string, sha: string, page?: number): Promise<Commit[]>;
+  getCommit(owner: string, repo: string, sha: string): Promise<CommitDetail>;
+  listPulls(owner: string, repo: string, state: PullState, page: number): Promise<PullRequest[]>;
+  /** The repositories the token's owner can reach, most recently pushed first. */
+  listUserRepos(page: number): Promise<RepoInfo[]>;
 }
 
 // Strict patterns: only validated names are ever placed into a request URL.
@@ -131,6 +156,9 @@ const ISSUE_URL = new RegExp(
   `^(?:https?://)?(?:www\\.)?github\\.com/(${OWNER})/(${REPO})/issues/(\\d{1,8})(?:[/?#].*)?$`
 );
 
+/** Commits and pull requests per page. */
+export const PAGE_SIZE = 30;
+
 const API = 'https://api.github.com';
 const RAW = 'https://raw.githubusercontent.com';
 const TIMEOUT_MS = 15_000;
@@ -163,7 +191,8 @@ export class GitHubClient implements GitHubApi {
       this.token = undefined;
       return this.request(url, accept);
     }
-    if (response.status === 404) throw notFound('Not found on GitHub. Is it public?');
+    // 422 is GitHub's answer for a commit id that does not exist.
+    if (response.status === 404 || response.status === 422) throw notFound('Not found on GitHub. Is it public?');
     if (response.status === 403 || response.status === 429) {
       throw new AppError(429, 'GitHub rate limit reached. Try again later.', 'github_limit');
     }
@@ -259,8 +288,24 @@ export class GitHubClient implements GitHubApi {
     return this.json<Branch[]>(`/repos/${owner}/${repo}/branches?per_page=100`);
   }
 
-  getCommits(owner: string, repo: string, sha: string) {
-    return this.json<Commit[]>(`/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(sha)}&per_page=30`);
+  getCommits(owner: string, repo: string, sha: string, page = 1) {
+    return this.json<Commit[]>(
+      `/repos/${owner}/${repo}/commits?sha=${encodeURIComponent(sha)}&per_page=${PAGE_SIZE}&page=${page}`
+    );
+  }
+
+  getCommit(owner: string, repo: string, sha: string) {
+    return this.json<CommitDetail>(`/repos/${owner}/${repo}/commits/${encodeURIComponent(sha)}`);
+  }
+
+  listPulls(owner: string, repo: string, state: PullState, page: number) {
+    return this.json<PullRequest[]>(
+      `/repos/${owner}/${repo}/pulls?state=${state}&per_page=${PAGE_SIZE}&page=${page}`
+    );
+  }
+
+  listUserRepos(page: number) {
+    return this.json<RepoInfo[]>(`/user/repos?sort=pushed&per_page=100&page=${page}`);
   }
 
   getPull(owner: string, repo: string, number: number) {

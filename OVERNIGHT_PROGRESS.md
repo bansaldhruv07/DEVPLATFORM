@@ -140,3 +140,11 @@ Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is st
 - Breadcrumbs on nested screens; profile menu in the header
 - Passed: backend lint, project, activity, API, database and auth-required tests; 13/13 browser checks
   (projects, navigation, boards) with no console errors
+
+### Phase 4: complete except live OAuth and live webhook deliveries
+- Pull requests (list, description, changed files, "review this"), commit detail, paged history, About tab with
+  analysis history, delete index and disconnect; search connected repositories; list a connected account's
+- `POST /webhooks/github`: HMAC signature, each delivery once, push and visibility events
+- Passed: backend lint; webhook, GitHub, project, auth-required, job, database and hardening tests (64);
+  6/6 repository browser checks against the real GitHub API
+- Blocked: no GitHub OAuth credentials, so sign-in, the account list and real deliveries are untested

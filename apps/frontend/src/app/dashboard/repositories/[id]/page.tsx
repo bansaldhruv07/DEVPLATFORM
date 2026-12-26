@@ -3,12 +3,13 @@
 import { Suspense, useCallback, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { ArrowUpRight, FileCode2, GitCommitHorizontal, MessagesSquare, RefreshCw } from 'lucide-react';
+import { ArrowUpRight, FileCode2, MessagesSquare, RefreshCw } from 'lucide-react';
 import { errorMessage, post } from '@/lib/api';
-import { timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
-import type { BranchInfo, CommitInfo, ConnectedRepository, FileContent, RepoIndex, TreeListing } from '@/lib/types';
+import type { BranchInfo, ConnectedRepository, FileContent, RepoIndex, TreeListing } from '@/lib/types';
+import { About } from '@/components/repositories/About';
 import { FileTree } from '@/components/repositories/FileTree';
+import { Commits, Pulls } from '@/components/repositories/History';
 import { IndexBadge } from '@/components/repositories/IndexBadge';
 import { Button, EmptyState, ErrorNote, PageHeader, Segmented, Skeleton, inputClass } from '@/components/ui';
 import { Code, CopyButton, Markdown } from '@/components/ui/Code';
@@ -70,30 +71,6 @@ function Viewer({ id, path, refName, indexId }: { id: string; path: string | nul
   );
 }
 
-function Commits({ id, refName }: { id: string; refName: string }) {
-  const { data, error, loading, reload } = useResource<CommitInfo[]>(`/repositories/${id}/commits?ref=${encodeURIComponent(refName)}`);
-  if (loading) return <Skeleton className="h-64" />;
-  if (error) return <ErrorNote onRetry={reload}>{error}</ErrorNote>;
-  return (
-    <ol className="overflow-hidden rounded-lg border border-rule bg-surface">
-      {data?.map((commit) => (
-        <li key={commit.sha} className="flex items-start gap-3 border-b border-rule px-4 py-3 last:border-0">
-          <GitCommitHorizontal className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-medium">{commit.message.split('\n')[0]}</p>
-            <p className="font-mono text-[0.6875rem] text-ink-3">
-              {commit.author}{commit.date ? ` · ${timeAgo(commit.date)}` : ''}
-            </p>
-          </div>
-          <a href={commit.url} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-sm border border-rule px-1.5 py-0.5 font-mono text-[0.6875rem] text-ink-2 hover:border-cobalt hover:text-cobalt">
-            {commit.sha.slice(0, 7)}
-          </a>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
 function Readme({ id }: { id: string }) {
   const { data, error, loading, reload } = useResource<{ content: string | null }>(`/repositories/${id}/readme`);
   if (loading) return <Skeleton className="h-64" />;
@@ -112,7 +89,7 @@ function RepositoryScreen() {
   const query = useSearchParams();
   const repository = useResource<ConnectedRepository>(`/repositories/${id}`);
   const branches = useResource<BranchInfo[]>(`/repositories/${id}/branches`);
-  const [tab, setTab] = useState<'files' | 'commits' | 'readme'>('files');
+  const [tab, setTab] = useState<'files' | 'commits' | 'pulls' | 'readme' | 'about'>('files');
   const [branch, setBranch] = useState<string | null>(query.get('ref'));
   const [path, setPath] = useState<string | null>(query.get('path'));
   const [busy, setBusy] = useState<'sync' | 'ask' | null>(null);
@@ -189,10 +166,12 @@ function RepositoryScreen() {
           options={[
             { value: 'files', label: 'Files' },
             { value: 'commits', label: 'Commits' },
+            { value: 'pulls', label: 'Pull requests' },
             { value: 'readme', label: 'README' },
+            { value: 'about', label: 'About' },
           ]}
         />
-        {tab !== 'readme' && (
+        {(tab === 'files' || tab === 'commits') && (
           <select value={refName} onChange={(e) => { setBranch(e.target.value); setPath(null); }} aria-label="Branch" className={`${inputClass} h-9 !w-auto max-w-64 font-mono text-xs`}>
             {!branches.data?.some((b) => b.name === refName) && <option value={refName}>{refName}</option>}
             {branches.data?.map((b) => <option key={b.name} value={b.name}>{b.name}</option>)}
@@ -218,7 +197,10 @@ function RepositoryScreen() {
           {tree.data?.truncated && <p className="mt-2 text-xs text-warn">This repository is large; only part of its file list is shown.</p>}
         </>
       )}
-      {tab === 'commits' && <Commits id={id} refName={refName} />}
+      {tab === 'commits' && <Commits key={refName} id={id} refName={refName} />}
+      {/* Reviews read public repositories only. */}
+      {tab === 'pulls' && <Pulls id={id} reviewable={!repository.data.isPrivate} />}
+      {tab === 'about' && <About repository={repository.data} onChanged={repository.reload} />}
       {tab === 'readme' && <Readme id={id} />}
     </>
   );

@@ -79,6 +79,7 @@ export const runTrackedIndex = async (
     await notify(
       userId,
       {
+        category: 'jobs',
         tone: 'good',
         title: `${job.repository} is ready`,
         body: `${index.fileCount} files indexed.`,
@@ -94,7 +95,7 @@ export const runTrackedIndex = async (
     if (!retrying) {
       await notify(
         userId,
-        { tone: 'bad', title: `Indexing ${job.repository} failed`, body: message, link: '/dashboard/jobs' },
+        { category: 'jobs', tone: 'bad', title: `Indexing ${job.repository} failed`, body: message, link: '/dashboard/jobs' },
         deps.realtime
       );
     }

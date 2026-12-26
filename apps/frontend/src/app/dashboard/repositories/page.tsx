@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'framer-motion';
-import { FolderGit2, Lock, Plus, Star, Trash2 } from 'lucide-react';
+import { FolderGit2, Lock, Plus, Search, Star, Trash2 } from 'lucide-react';
 import { api, errorMessage, post } from '@/lib/api';
 import { compact, timeAgo } from '@/lib/format';
 import { useResource } from '@/lib/hooks';
 import type { ConnectedRepository } from '@/lib/types';
+import { AccountRepositories } from '@/components/repositories/AccountRepositories';
 import { IndexBadge } from '@/components/repositories/IndexBadge';
 import { Badge, Button, EmptyState, ErrorNote, PageHeader, Skeleton, inputClass } from '@/components/ui';
 import { toast } from '@/components/ui/Toaster';
@@ -18,6 +19,19 @@ export default function RepositoriesPage() {
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const needle = query.trim().toLowerCase();
+  const shown = data?.filter((r) => `${r.owner}/${r.repo} ${r.description} ${r.language ?? ''}`.toLowerCase().includes(needle));
+
+  const connectByName = async (name: string) => {
+    try {
+      await post('/repositories', { url: name });
+      toast.success(`${name} connected.`);
+      reload();
+    } catch (cause) {
+      toast.error(errorMessage(cause));
+    }
+  };
 
   const connect = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -70,10 +84,18 @@ export default function RepositoriesPage() {
         </EmptyState>
       )}
 
-      {data && data.length > 0 && (
+      {data && data.length > 3 && (
+        <div className="relative mb-3 max-w-sm">
+          <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-3" aria-hidden />
+          <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Filter connected repositories" aria-label="Filter connected repositories" className={`${inputClass} h-9 !pl-9`} />
+        </div>
+      )}
+      {data && data.length > 0 && shown?.length === 0 && <p className="text-sm text-ink-2">No connected repository matches.</p>}
+
+      {shown && shown.length > 0 && (
         <ul className="overflow-hidden rounded-lg border border-rule bg-surface">
           <AnimatePresence initial={false}>
-            {data.map((repository) => (
+            {shown.map((repository) => (
               <motion.li
                 key={repository.id}
                 layout
@@ -110,6 +132,8 @@ export default function RepositoriesPage() {
           </AnimatePresence>
         </ul>
       )}
+
+      {data && <AccountRepositories already={new Set(data.map((r) => `${r.owner}/${r.repo}`))} onConnect={connectByName} />}
     </>
   );
 }

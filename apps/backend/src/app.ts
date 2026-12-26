@@ -19,6 +19,7 @@ import { jobRoutes, notificationRoutes } from './routes/jobs';
 import { repoRoutes } from './routes/repos';
 import { repositoryRoutes } from './routes/repositories';
 import { reviewRoutes } from './routes/reviews';
+import { webhookRoutes } from './routes/webhooks';
 
 export const createApp = (deps: Deps) => {
   const app = express();
@@ -34,6 +35,8 @@ export const createApp = (deps: Deps) => {
     })
   );
   app.use(requestLogger);
+  // Before the JSON parser: the signature is checked against the bytes as sent.
+  app.use('/api/v1/webhooks', webhookRoutes(deps));
   app.use(express.json({ limit: '300kb' }));
   app.use(cookieParser());
 
