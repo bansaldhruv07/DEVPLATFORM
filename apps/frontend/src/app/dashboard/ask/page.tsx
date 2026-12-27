@@ -237,14 +237,18 @@ function AskScreen() {
                         ? 'Index a repository to begin'
                         : selected.status === 'ready'
                           ? `Ask about ${selected.repo}`
-                          : `Indexing ${selected.repo}`
+                          : selected.status === 'failed'
+                            ? `Indexing ${selected.repo} failed`
+                            : `Indexing ${selected.repo}`
                     }
                   >
                     {!selected
                       ? 'Add any public GitHub repository on the left. Small ones are ready in under a minute.'
                       : selected.status === 'ready'
                         ? 'Name a feature, a file or a behaviour you want to understand.'
-                        : 'This page updates by itself when it is ready.'}
+                        : selected.status === 'failed'
+                          ? 'The reason is shown in the list. Use the circular arrow there to try again.'
+                          : 'This page updates by itself when it is ready.'}
                   </EmptyState>
                   {selected?.status === 'ready' && (
                     <div className="mt-4 grid gap-2">
