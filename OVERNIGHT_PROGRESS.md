@@ -172,14 +172,16 @@ Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is st
 - Fixed: saved analyses of a private repository stayed readable after GitHub access was lost
 - Passed: lint; 191/191 backend tests with a real Redis, none skipped; 5/5 new browser checks, no console errors
 
-### Phase 8: in progress
+### Phase 8: complete
 - Done: `docs/SECURITY.md`, `docs/TESTING.md`, environment variable table, backup and monitoring notes, web
   security headers, journey spec, measurements (below), dependency and secret checks
 - Measured on this laptop, production build, board of 500 tasks, 40 sequential requests: p95 board 59 ms
   (278 KB uncompressed), search 21 ms, insights 30 ms, other lists under 20 ms. Web pages load 221 to 389 KB of
   compressed JavaScript
-- Browser checks so far: 28/31 of the non-GitHub specs; the 3 failures connect a real repository
-- Remaining: GitHub-dependent browser checks, handoff, final report
+- Browser checks: all 14 files, 63 steps, pass with no console errors (in batches, because of GitHub's hourly
+  limit). One more bug found and fixed: a failed index was described as still running
+- Final report: `FINAL_DELIVERY_REPORT.md`, status complete with known limitations
+- Test servers and the temporary Redis stopped; web app rebuilt with its usual API address
 
 A mistake of mine during this run: one command also started a second full test run in the background. I
 stopped that process tree and reran the affected tests alone.

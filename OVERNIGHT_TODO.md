@@ -113,7 +113,7 @@ Gaps found by reading the code. Everything else in the prompt already exists.
 
 ### Phase 8
 - [x] Full-journey browser check, security and performance review, SECURITY.md, TESTING.md
-- [ ] Final report and the last browser checks that need GitHub
+- [x] Final report and the last browser checks
 
 ### Needs the owner (approval or credentials)
 - [ ] Push the local commits on `overnight/phase-work`; merge to `main` (likely deploys)

@@ -1,14 +1,16 @@
 # DevPlatform: final delivery report
 
-26 December 2026, branch `overnight/phase-work`. Nothing in this pass was pushed or deployed.
+27 December 2026, branch `overnight/phase-work`. Nothing in this pass was pushed or deployed.
 
 ## 1. Summary
 
-**Status: PARTIALLY COMPLETE** (the last browser checks are still to run)
+**Status: COMPLETE WITH KNOWN LIMITATIONS**
 
 DevPlatform is a developer workspace: connect a GitHub repository, ask questions about its code with answers
 cited to the line, review changes, plan tasks and track them on a shared board. Phases 3 to 8 of the master
-prompt are built. What could not be verified needs credentials only you can create (section 15).
+prompt are built and checked, including one browser run through the whole journey. GitHub sign-in and private
+repositories, webhooks from GitHub, real email, container builds and deployment are **not verified**: most need
+credentials only you can create (section 15).
 
 ## 2. What it does
 
@@ -81,11 +83,18 @@ third-party review or penetration test has been done.
 | `npm run lint` (both apps) | Passes |
 | `npm run build` (both apps) | Passes |
 | `npm test` with a real Redis | 191 of 191, none skipped |
-| Browser: sign-in, recovery, paging, boards, productivity, settings, navigation, jobs | Pass, no console errors |
-| Browser: overview, projects, repositories, intelligence, conversations, full journey | **Not yet run on the final code** |
+| Browser checks, 14 files, 63 steps | All pass, no console errors |
+| Of which the full journey (register to sign out) | 9 of 9 |
 | `npm audit` | 3 moderate in production (inside BullMQ 5), 2 more in development tools |
 
 The `npm test` suite uses stand-ins for GitHub, Gemini and email. Browser checks use the real GitHub and Gemini.
+
+The browser files ran in batches, because of GitHub's hourly limit, not as one run. The overview and projects
+files last ran before one later change (the wording shown when indexing fails); everything else ran on the final
+code. Only Microsoft Edge was used. There is no automated accessibility audit.
+
+The browser checks found two bugs that the API tests had not, both fixed: a queued job stayed hidden on an open
+Jobs screen until it finished, and a failed index was described as still running.
 
 Measured on this laptop with a production build and a board of 500 tasks, 40 requests each: 95th percentile 59 ms
 for the board (a 278 KB response), 21 ms for search, 30 ms for insights. Pages load 221 to 389 KB of compressed
@@ -93,6 +102,9 @@ JavaScript. There was no load test.
 
 ## 13. Known bugs and limits
 
+No open bug is known. Limits:
+
+- There is no workspace switcher above the project level, and no project templates or "recently viewed" list.
 - Repositories indexed before this pass should be re-indexed so that secret redaction applies to them.
 - Search matches names, titles, descriptions and your questions, not file contents or AI answers.
 - "Ready" notifications cover reviews and issue analyses only. Leaving while a document is being written stops it,
@@ -101,7 +113,8 @@ JavaScript. There was no load test.
 
 ## 14. Blockers
 
-- Your local `GITHUB_TOKEN` is rejected by GitHub, so calls are anonymous and limited to 60 an hour.
+- Your local `GITHUB_TOKEN` is rejected by GitHub, so calls are anonymous and limited to 60 an hour. Browsing and
+  indexing fail with "rate limit reached" once it is used up.
 - No GitHub App, so sign-in and webhooks are unverified.
 - No Resend key or verified domain, so no real email has been sent.
 - Docker was not running, so container builds are unverified.

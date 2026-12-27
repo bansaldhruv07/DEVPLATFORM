@@ -1,6 +1,6 @@
 import { expect, startDemo, WEB } from './harness.mjs';
 
-const SCREENS = ['', '/projects', '/repositories', '/ask', '/analyses', '/review', '/planner', '/kanban', '/repos', '/explain', '/jobs', '/analytics', '/settings'];
+const SCREENS = ['', '/projects', '/repositories', '/ask', '/analyses', '/review', '/planner', '/kanban', '/repos', '/explain', '/jobs', '/analytics', '/settings', '/search?q=board'];
 
 export default async function navigation({ newUser, step, shot }) {
   const user = await newUser('navigation');
