@@ -180,7 +180,7 @@ Phase gate checked: Phase 2 was verified complete before starting. Phase 1 is st
   compressed JavaScript
 - Browser checks: all 14 files, 63 steps, pass with no console errors (in batches, because of GitHub's hourly
   limit). One more bug found and fixed: a failed index was described as still running
-- Final report: `FINAL_DELIVERY_REPORT.md`, status complete with known limitations
+- Final report: `DELIVERY_REPORT.md`, status complete with known limitations
 - Test servers and the temporary Redis stopped; web app rebuilt with its usual API address
 
 A mistake of mine during this run: one command also started a second full test run in the background. I
